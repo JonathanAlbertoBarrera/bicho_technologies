@@ -1,10 +1,7 @@
 import { mount } from 'svelte'
 import '@fontsource/patrick-hand';
 import './app.css'
-import App from './App.svelte'
 
-const app = mount(App, {
-  target: document.getElementById('app')!,
-})
-
-export default app
+const showcase = new URLSearchParams(location.search).has('componentes');
+const { default: App } = showcase ? await import('./ComponentShowcase.svelte') : await import('./App.svelte');
+mount(App, { target: document.getElementById('app')! });

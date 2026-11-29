@@ -1,282 +1,211 @@
 <script lang="ts">
-  import logoBicho from './assets/logoBicho_Tec.webp';
-  import mascotaBicho from './assets/bichoTecMascota.webp';
-  import Spinner from './lib/common/components/BichoSpinner.svelte';
-  import Estado from './lib/common/components/BichoEstado.svelte';
-  import Boton from './lib/common/components/Boton.svelte';
-  import Tarjeta from './lib/common/components/Tarjeta.svelte';
-  import Input from './lib/common/components/Input.svelte';
-  import Modal from './lib/common/components/Modal.svelte';
-  import Toast from './lib/common/components/Toast.svelte';
-  import Icono, { type NombreIcono } from './lib/common/components/Icono.svelte';
-  import Tabla, { type Columna } from './lib/common/components/Tabla.svelte';
+  import { tick } from 'svelte';
+  import logo from './assets/logoBicho_Tec.webp';
+  import StoreViewport from './lib/StoreViewport.svelte';
+  import RetailReport from './lib/RetailReport.svelte';
+  import ServiceArt from './lib/ServiceArt.svelte';
+  import { surveyFor, zones, type Answers, type ZoneId } from './lib/retail-demo';
 
-  let nombreSucursal = $state('');
-  let errorInput = $state('');
-  let modalAbierto = $state(false);
-  let toastVisible = $state(false);
-  let toastMensaje = $state('');
-  let toastTipo = $state<'exito' | 'error' | 'info'>('info');
+  let selected = $state<ZoneId>('novedades');
+  let answering = $state<ZoneId>('novedades');
+  let completed = $state<Partial<Record<ZoneId, Answers>>>({});
+  let report = $state<ZoneId | null>(null);
+  let route = $state(0);
+  let draft = $state<Answers>({});
+  let questionIndex = $state(0);
+  let option = $state('');
+  let choices = $state<string[]>([]);
+  let phoneOpen = $state(false);
+  let phone: HTMLDialogElement;
+  let viewport = $state<StoreViewport>();
+  const survey = $derived(zones.find((zone) => zone.id === answering)!);
+  const question = $derived(surveyFor(answering, draft)[questionIndex]);
+  const reportAnswers = $derived(report ? completed[report] : undefined);
+  const valid = $derived(question?.kind === 'produce' ? choices.length === 5 : option !== '');
+  const finalQuestion = $derived(valid && questionIndex + 1 === surveyFor(answering, {
+    ...draft, [question.id]: question.kind === 'produce' ? choices : option,
+  }).length);
 
-  const listaIconos: NombreIcono[] = [
-    'inicio', 'menu', 'cerrar', 'buscar', 'filtrar', 'config', 'usuario', 'notificacion',
-    'agregar', 'editar', 'eliminar', 'guardar', 'descargar', 'subir', 'sincronizar',
-    'datos', 'retail', 'tendencia', 'almacen', 'calendario',
-    'check', 'alerta', 'info', 'flechaDerecha'
-  ];
-
-  interface SucursalRetail {
-    codigo: string;
-    tienda: string;
-    ventasMes: string;
-    rotacion: string;
-    estado: 'Óptimo' | 'Stock Bajo' | 'Sincronizando';
+  function openSurvey(id: ZoneId) {
+    if (completed[id] || phone.open) return;
+    answering = id;
+    report = null;
+    questionIndex = 0;
+    draft = {};
+    option = '';
+    choices = [];
+    phone.showModal();
+    phoneOpen = true;
   }
 
-  const sucursales: SucursalRetail[] = [
-    { codigo: 'MOR-01', tienda: 'Cuernavaca Centro', ventasMes: '$482,500', rotacion: '94.2%', estado: 'Óptimo' },
-    { codigo: 'MOR-02', tienda: 'Temixco Plaza', ventasMes: '$319,800', rotacion: '78.5%', estado: 'Stock Bajo' },
-    { codigo: 'CDMX-09', tienda: 'Polanco Flagship', ventasMes: '$915,200', rotacion: '97.8%', estado: 'Óptimo' },
-    { codigo: 'PUE-04', tienda: 'Angelópolis', ventasMes: '$610,000', rotacion: '89.1%', estado: 'Sincronizando' }
-  ];
-
-  const columnas: Columna<SucursalRetail>[] = [
-    { clave: 'codigo', titulo: 'ID', ordenable: true },
-    { clave: 'tienda', titulo: 'Sucursal', ordenable: true },
-    { clave: 'ventasMes', titulo: 'Ventas (MXN)', alineacion: 'right', ordenable: true },
-    { clave: 'rotacion', titulo: 'Rotación Inv.', alineacion: 'right', ordenable: true },
-    { clave: 'estado', titulo: 'Estatus ETL', alineacion: 'center', render: celdaEstado }
-  ];
-
-  function guardar() {
-    toastMensaje = 'Cambios guardados correctamente';
-    toastTipo = 'exito';
-    toastVisible = true;
-  }
-
-  function probarValidacion() {
-    if (!nombreSucursal.trim()) {
-      errorInput = 'Ingresa un código de tienda válido (ej. SUC-042).';
-      toastMensaje = 'Faltan datos obligatorios.';
-      toastTipo = 'error';
-      toastVisible = true;
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (!valid || !question) return;
+    const next = { ...draft, [question.id]: question.kind === 'produce' ? [...choices] : option };
+    draft = next;
+    if (questionIndex + 1 < surveyFor(answering, next).length) {
+      questionIndex++;
+      option = '';
+      choices = [];
+      await tick();
+      document.getElementById('encuesta-titulo')?.focus();
       return;
     }
+    completed[answering] = next;
+    phone.close();
+    report = answering;
+    await tick();
+    document.getElementById('reporte')?.focus();
+  }
 
-    errorInput = '';
-    toastMensaje = `Sucursal ${nombreSucursal} conectada`;
-    toastTipo = 'exito';
-    toastVisible = true;
+  async function closeReport() {
+    report = null;
+    await tick();
+    viewport?.focusControls();
+  }
+
+  function restart() {
+    report = null;
+    completed = {};
+    selected = 'novedades';
+    route++;
   }
 </script>
 
-{#snippet celdaEstado(fila: SucursalRetail)}
-  <span
-    style="
-      display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 20px; font-size: 16px;
-      background: {fila.estado === 'Óptimo' ? 'rgba(106, 229, 201, 0.15)' : fila.estado === 'Stock Bajo' ? 'rgba(255, 136, 130, 0.15)' : 'rgba(252, 228, 150, 0.15)'};
-      color: {fila.estado === 'Óptimo' ? 'var(--accent-mint)' : fila.estado === 'Stock Bajo' ? 'var(--alert-coral)' : 'var(--highlight-yellow)'};
-      border: 1px solid currentColor;
-    "
-  >
-    <Icono nombre={fila.estado === 'Óptimo' ? 'check' : fila.estado === 'Stock Bajo' ? 'alerta' : 'sincronizar'} size={14} />
-    {fila.estado}
-  </span>
-{/snippet}
+<header class="topbar">
+  <div class="layout topbar-inner">
+    <a class="brand" href="#inicio"><img src={logo} width="42" height="42" alt="" /> Bicho Technologies</a>
+    <a class="top-action" href="#tienda">Recorrer tienda ↗</a>
+  </div>
+</header>
 
-<main class="contenedor-muestrario">
-  <!-- 1. IDENTIDAD Y SPINNER -->
-  <Tarjeta titulo="1. Identidad Visual y Carga" subtitulo="Logotipo, mascota oficial y spinner animado en SVG">
-    <div class="fila-centrada">
-      <img src={logoBicho} alt="Bicho Technologies" width="260" />
-      <img src={mascotaBicho} alt="Mascota Bicho Technologies" width="200" />
-      <Spinner size={140} mensaje="Cargando... Bicho está trabajando" />
-    </div>
-  </Tarjeta>
-
-  <!-- 2. BOTONES Y ACCIONES -->
-  <Tarjeta titulo="2. Botones Interactivos" subtitulo="Variantes táctiles con micro-animación en iconos">
-    <div class="fila-botones">
-      <Boton onclick={guardar}>
-        <Icono nombre="guardar" size={20} />
-        Guardar cambios
-      </Boton>
-      <Boton variante="secundario">
-        <Icono nombre="buscar" size={20} />
-        Ver detalles
-      </Boton>
-      <Boton variante="destacado">¡Oferta especial!</Boton>
-      <Boton variante="alerta" onclick={() => (modalAbierto = true)}>
-        <Icono nombre="eliminar" size={20} />
-        Eliminar cuenta
-      </Boton>
-    </div>
-  </Tarjeta>
-
-  <!-- 3. ESTADOS DEL SISTEMA EN UNA MISMA FILA -->
-  <Tarjeta titulo="3. Pantallas de Estado" subtitulo="Ilustraciones SVG ligeras para errores y vistas sin datos">
-    <div class="grid-estados">
-      <div class="caja-estado">
-        <Estado tipo="404" alHacerClic={() => alert('Clic en 404')} />
-      </div>
-      <div class="caja-estado">
-        <Estado tipo="500" alHacerClic={() => alert('Clic en 500')} />
-      </div>
-      <div class="caja-estado">
-        <Estado tipo="vacio" alHacerClic={() => alert('Clic en vacío')} />
-      </div>
-    </div>
-  </Tarjeta>
-
-  <!-- 4. FORMULARIO E INPUTS -->
-  <Tarjeta
-    titulo="4. Configuración de Punto de Venta (Retail)"
-    subtitulo="Conecta el flujo de inventario y ventas diarias al motor analítico."
-    destacada={true}
-  >
-    <div class="columna-form">
-      <Input
-        label="Identificador de Sucursal"
-        name="sucursal"
-        placeholder="Ej. MX-MOR-001"
-        ayuda="Código interno asignado en el ERP corporativo."
-        error={errorInput}
-        required={true}
-        bind:value={nombreSucursal}
-      />
-      <div>
-        <Boton onclick={probarValidacion}>
-          <Icono nombre="sincronizar" size={20} />
-          Validar sucursal
-        </Boton>
-      </div>
-    </div>
-  </Tarjeta>
-
-  <!-- 5. TABLA DE DATOS RETAIL -->
-  <section>
-    <h2 style="margin-bottom: 12px;">5. Tabla Analítica de Sucursales</h2>
-    <Tabla
-      datos={sucursales}
-      {columnas}
-      placeholderBusqueda="Buscar sucursal, código o estatus..."
-    />
+<main id="inicio" class="layout">
+  <section class="intro" aria-labelledby="titulo">
+    <p>Inteligencia para negocios</p>
+    <h1 id="titulo">Tu tienda tiene <em>respuestas.</em></h1>
+    <div>Camina por la tienda, responde como cliente y mira cómo cambian los resultados.</div>
   </section>
 
-  <!-- 6. CATÁLOGO DE ICONOGRAFÍA -->
-  <Tarjeta
-    titulo="6. Catálogo de Iconografía del Sistema"
-    subtitulo="Trazos vectoriales personalizados duotono (pasa el cursor encima)"
-  >
-    <div class="grid-iconos">
-      {#each listaIconos as item}
-        <div class="item-icono">
-          <Icono nombre={item} size={28} color="var(--accent-mint)" />
-          <span>{item}</span>
-        </div>
-      {/each}
+  <section class="studio" id="tienda" aria-labelledby="tienda-titulo">
+    <header class="studio-heading">
+      <h2 id="tienda-titulo">Explora la tienda</h2>
+      <div class="studio-actions"><span>Datos simulados</span><button onclick={restart}>↻ Reiniciar recorrido</button></div>
+    </header>
+    <div class="studio-grid" class:with-report={report !== null}>
+      {#key route}
+        <StoreViewport bind:this={viewport} {selected} {phoneOpen} {completed} select={(id) => (selected = id)} interact={openSurvey} />
+      {/key}
+      {#if report && reportAnswers}
+        <RetailReport zone={report} answers={reportAnswers} close={closeReport} />
+      {/if}
     </div>
-  </Tarjeta>
+  </section>
 </main>
 
-<Modal
-  bind:abierto={modalAbierto}
-  titulo="Confirmar eliminación"
-  alCerrar={() => (modalAbierto = false)}
->
-  <p>Esta acción eliminará la cuenta y los históricos de retail asociados. ¿Deseas continuar?</p>
+<footer class="layout">
+  <span>Bicho Technologies</span><a href="?componentes">Ver catálogo de componentes ↗</a>
+</footer>
 
-  {#snippet acciones()}
-    <Boton variante="secundario" onclick={() => (modalAbierto = false)}>Cancelar</Boton>
-    <Boton
-      variante="alerta"
-      onclick={() => {
-        modalAbierto = false;
-        toastMensaje = 'Cuenta eliminada';
-        toastTipo = 'error';
-        toastVisible = true;
-      }}
-    >
-      Sí, eliminar
-    </Boton>
-  {/snippet}
-</Modal>
-
-<Toast bind:visible={toastVisible} mensaje={toastMensaje} tipo={toastTipo} />
-
+<dialog bind:this={phone} onclose={() => (phoneOpen = false)} aria-labelledby="encuesta-titulo">
+  <div class="phone-screen">
+    <header>
+      <span>{survey.name}</span>
+      <form method="dialog"><button aria-label="Cerrar encuesta">×</button></form>
+    </header>
+    {#key question.id}
+      <form class="question" onsubmit={submit}>
+        <p class="progress">Pregunta {questionIndex + 1}</p>
+        {#if answering === 'bebidas' && questionIndex === 0}
+          <p class="receipt">En tu ticket aparece Cola Faro.</p>
+        {/if}
+        <h2 id="encuesta-titulo" tabindex="-1">{question.text}</h2>
+        {#if question.kind === 'number' || question.kind === 'price'}
+          <label class="numeric">
+            <span>{question.kind === 'price' ? 'Precio en MXN' : draft.service === 'Fruta y verdura' ? 'Días por semana (0 a 7)' : 'Veces por semana'}</span>
+            <input type="number" inputmode={question.kind === 'price' ? 'decimal' : 'numeric'} min={question.kind === 'price' ? 0.01 : 0} max={question.kind === 'number' && draft.service === 'Fruta y verdura' ? 7 : undefined} step={question.kind === 'price' ? 0.01 : 1} value={option} oninput={(event) => (option = event.currentTarget.value)} required />
+          </label>
+        {:else}
+          <fieldset aria-labelledby="encuesta-titulo" class:services={question.kind === 'services'} class:produce={question.kind === 'produce'}>
+            {#if question.kind === 'produce'}
+              <p class="counter" aria-live="polite">{choices.length} de 5 seleccionados</p>
+            {/if}
+            {#each question.options ?? [] as label (label)}
+              <label>
+                {#if question.kind === 'produce'}
+                  <input type="checkbox" checked={choices.includes(label)} disabled={choices.length === 5 && !choices.includes(label)} onchange={(event) => {
+                    choices = event.currentTarget.checked ? [...choices, label] : choices.filter((item) => item !== label);
+                  }} />
+                {:else}
+                  <input type="radio" name="opcion" value={label} checked={option === label} onchange={() => (option = label)} required />
+                {/if}
+                {#if question.kind === 'services' && (label === 'Fruta y verdura' || label === 'Café de máquina')}
+                  <ServiceArt service={label} />
+                {/if}
+                <span>{label}</span>
+              </label>
+            {/each}
+          </fieldset>
+        {/if}
+        <button class="primary" disabled={!valid}>{finalQuestion ? 'Enviar respuestas' : 'Continuar'} <span aria-hidden="true">→</span></button>
+      </form>
+    {/key}
+  </div>
+</dialog>
 <style>
-  .contenedor-muestrario {
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 40px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
-  }
-
-  .fila-centrada {
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    flex-wrap: wrap;
-    gap: 24px;
-  }
-
-  .fila-botones {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-
-  /* Pone los 3 estados en una sola fila en pantallas medianas/grandes */
-  .grid-estados {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-  }
-
-  @media (max-width: 960px) {
-    .grid-estados {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  .caja-estado {
-    border: 1px solid rgba(106, 229, 201, 0.15);
-    border-radius: 14px;
-    background: rgba(15, 38, 62, 0.45);
-    display: flex;
-    align-items: center;
-  }
-
-  .columna-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    max-width: 480px;
-  }
-
-  .grid-iconos {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-    gap: 16px;
-    text-align: center;
-  }
-
-  .item-icono {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    background: rgba(15, 38, 62, 0.5);
-  }
-
-  .item-icono span {
-    font-size: 15px;
-    color: var(--text-muted);
+  :global(a) { color: inherit; text-decoration: none; }
+  :global(button) { cursor: pointer; }
+  :global(:focus-visible) { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
+  .layout { width: min(1330px, calc(100% - 64px)); margin-inline: auto; }
+  .topbar { border-bottom: 1px solid var(--border-subtle); background: var(--bg-sunken); }
+  .topbar-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 9px; font-size: 1.22rem; }
+  .brand img { object-fit: contain; background: var(--bg-main); border-radius: 9px; padding: 3px; }
+  .top-action { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 4px 11px; color: var(--accent-mint); white-space: nowrap; }
+  .intro { padding-block: 25px 23px; }
+  .intro p { margin: 0; color: var(--accent-mint); }
+  h1 { margin: 0; font-size: clamp(2.65rem, 6.5vw, 5.55rem); line-height: 1.02; }
+  h1 em { font-style: normal; color: var(--accent-cyan); }
+  .intro div { margin-top: 8px; color: var(--text-muted); }
+  .studio { overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 18px; background: var(--bg-sunken); }
+  .studio-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 17px; border-bottom: 1px solid var(--border-subtle); }
+  .studio-heading h2 { margin: 0; font-size: 1.28rem; }
+  .studio-heading span { color: var(--highlight-yellow); font-size: .91rem; }
+  .studio-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .studio-grid.with-report { grid-template-columns: minmax(0, 1fr) minmax(325px, 370px); }
+  .studio-actions { display: flex; align-items: center; gap: 10px; }
+  .studio-actions button { border: 1px solid var(--border-subtle); color: var(--text-main); background: var(--bg-main); border-radius: 8px; padding: 7px 9px; font-size: .89rem; }
+  .receipt { margin: 0 0 6px; color: var(--highlight-yellow); }
+  .numeric { display: grid; gap: 4px; }
+  .numeric input { min-height: 46px; width: 100%; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-sunken); color: var(--text-main); font-size: 1.15rem; padding: 6px 10px; }
+  fieldset.services, fieldset.produce { grid-template-columns: 1fr 1fr; }
+  fieldset.services label { display: grid; gap: 2px; grid-template-rows: auto auto auto; justify-items: center; text-align: center; }
+  fieldset.services :global(svg) { width: 100%; height: auto; }
+  fieldset.produce label { padding: 5px; }
+  fieldset.produce label:has(:disabled) { opacity: .48; cursor: default; }
+  .counter { grid-column: 1 / -1; margin: 0; color: var(--accent-mint); }
+  footer { display: flex; justify-content: space-between; gap: 10px; padding-block: 20px; color: var(--text-muted); font-size: .96rem; }
+  footer a:hover { text-decoration: underline; }
+  dialog { width: min(345px, calc(100% - 28px)); max-height: calc(100% - 30px); padding: 8px; border: 1px solid var(--accent-mint); border-radius: 32px; color: var(--text-main); background: var(--bg-sunken); box-shadow: 0 20px 60px #0008; }
+  dialog[open] { animation: phone-in .22s ease-out; }
+  dialog::backdrop { background: #09172688; }
+  @keyframes phone-in { from { opacity: 0; transform: translateY(42px) scale(.82); } }
+  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+  .phone-screen { overflow: hidden; border-radius: 24px; background: var(--bg-surface); }
+  .phone-screen header { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px 8px; border-bottom: 1px solid var(--border-subtle); color: var(--accent-mint); }
+  .phone-screen header button { width: 35px; height: 35px; color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-sunken); font-size: 1.25rem; }
+  .question { padding: 16px; }
+  .question h2 { margin: 0 0 14px; color: var(--text-main); line-height: 1.16; font-size: 1.6rem; }
+  .progress { margin: 0 0 5px; color: var(--accent-mint); font-size: .95rem; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 7px; }
+  fieldset label { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px; cursor: pointer; }
+  fieldset label:has(input:checked) { background: var(--bg-sunken); border-color: var(--accent-mint); }
+  fieldset input { accent-color: var(--accent-mint); }
+  .primary { display: flex; justify-content: space-between; width: 100%; margin-top: 14px; border: 0; border-radius: 8px; padding: 8px 12px; background: var(--accent-mint); color: var(--bg-sunken); font-size: 1rem; }
+  .primary:disabled { opacity: .55; cursor: default; }
+  @media (max-width: 760px) {
+    .layout { width: calc(100% - 24px); }
+    .studio-grid.with-report { grid-template-columns: 1fr; }
+    .studio-actions { gap: 5px; }
+    .studio-actions > span { display: none; }
   }
 </style>
