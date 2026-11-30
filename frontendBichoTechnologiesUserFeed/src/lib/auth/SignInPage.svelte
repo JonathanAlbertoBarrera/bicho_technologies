@@ -26,6 +26,7 @@
   .back:hover { text-decoration: underline; }
   .workspace { display: grid; place-items: center; width: min(100%, 450px); margin: auto; padding: 20px 0 32px; }
   .workspace :global(.computer) { width: 100%; }
+  .workspace:has(:global(.identity-panel)) { width: min(100%, 970px); place-items: stretch; }
   .workspace a { color: var(--accent-mint); }
   :global(:focus-visible) { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
 </style>
