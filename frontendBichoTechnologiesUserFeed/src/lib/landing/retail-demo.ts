@@ -1,7 +1,7 @@
 export const zones = [
-  { id: 'novedades', name: 'Novedades', color: 'var(--accent-mint)', stand: [0.6, 1.62] },
-  { id: 'bebidas', name: 'Bebidas', color: 'var(--accent-cyan)', stand: [-3.35, -2.17] },
-  { id: 'caja', name: 'Caja', color: 'var(--highlight-yellow)', stand: [3.15, 1.7] },
+  { id: 'novedades', name: 'Nuevos productos y servicios', color: 'var(--accent-mint)', stand: [0.6, 1.62] },
+  { id: 'bebidas', name: 'Aumento de ventas', color: 'var(--accent-cyan)', stand: [-3.35, -2.17] },
+  { id: 'caja', name: 'Evaluación de servicio', color: 'var(--highlight-yellow)', stand: [2.88, 3.64] },
 ] as const;
 
 export type ZoneId = (typeof zones)[number]['id'];
@@ -10,12 +10,19 @@ export const coffeePrice = 25;
 export const colaDiscount = 5;
 export const colaPrice = 20;
 export const alternativePrice = 22;
+export const colas = [
+  { id: 1, name: 'Cola #1 · Faro' },
+  { id: 2, name: 'Cola #2 · Ola' },
+  { id: 3, name: 'Cola #3 · Brava' },
+] as const;
+export type ColaId = (typeof colas)[number]['id'];
 export const produce = ['Plátano', 'Manzana', 'Naranja', 'Papaya', 'Fresa', 'Mango', 'Uva', 'Aguacate', 'Tomate', 'Zanahoria', 'Pepino', 'Espinaca'];
 
 interface Question {
   id: string;
   text: string;
   options?: readonly string[];
+  colas?: readonly ColaId[];
   kind?: 'services' | 'number' | 'price' | 'produce';
 }
 
@@ -38,19 +45,19 @@ export function surveyFor(zone: ZoneId, answers: Answers): Question[] {
     ];
   }
   if (zone === 'bebidas') {
-    const reason: Question = { id: 'reason', text: '¿Por qué no sueles comprar Cola Ola?', options: ['Prefiero la cola más accesible', 'Gusto personal', 'No conozco la otra marca', 'Otro motivo'] };
+    const reason: Question = { id: 'reason', text: '¿Por qué no sueles comprar la Cola #2 · Ola?', options: ['Prefiero la cola más accesible', 'Gusto personal', 'No conozco la otra marca', 'Otro motivo'], colas: [1, 2] };
     if (!answers.reason) return [reason];
     const questions = [reason];
     if (answers.reason !== 'Otro motivo') {
-      questions.push({ id: 'discount', text: 'Con $5 de descuento ($15 MXN), ¿comprarías Cola Ola?', options: ['Sí, frecuentemente', 'Sí, ocasionalmente', 'No'] });
+      questions.push({ id: 'discount', text: '¿Comprarías la Cola #2 · Ola con $5 de descuento ($15 MXN)?', options: ['Sí, frecuentemente', 'Sí, ocasionalmente', 'No'], colas: [2] });
       if (answers.discount !== 'No') return questions;
     }
     questions.push(
-      { id: 'alternative', text: '¿Comprarías otra bebida de cola similar?', options: ['Sí', 'No'] },
-      { id: 'alternativePrice', text: '¿Te parecerían bien $22 MXN para esa opción?', options: ['Sí', 'No'] },
+      { id: 'alternative', text: '¿Comprarías la Cola #3 · Brava?', options: ['Sí', 'No'], colas: [3] },
+      { id: 'alternativePrice', text: '¿Te parecerían bien $22 MXN por la Cola #3 · Brava?', options: ['Sí', 'No'], colas: [3] },
     );
-    if (answers.alternativePrice === 'No') questions.push({ id: 'price', text: '¿Qué precio te parecería razonable?', kind: 'price' });
+    if (answers.alternativePrice === 'No') questions.push({ id: 'price', text: '¿Qué precio pagarías por la Cola #3 · Brava?', kind: 'price', colas: [3] });
     return questions;
   }
-  return [{ id: 'wait', text: '¿Cómo te pareció el tiempo de espera?', options: ['Rápido', 'Aceptable', 'Lento'] }];
+  return [{ id: 'wait', text: '¿Cómo calificarías la atención que recibiste en caja?', options: ['Muy bueno', 'Bueno', 'Por mejorar'] }];
 }

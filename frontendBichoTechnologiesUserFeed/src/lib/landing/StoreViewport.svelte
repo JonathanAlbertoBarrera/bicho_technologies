@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { zones, type Answers, type ZoneId } from './retail-demo';
+  import Spinner from '../common/components/BichoSpinner.svelte';
+  import type { Answers, ZoneId } from './retail-demo';
+  import type { BusinessId, Station } from './businesses';
 
-  let { selected, select, interact, phoneOpen, completed }: {
+  let { selected, select, interact, phoneOpen, completed, zones, business }: {
     selected: ZoneId;
+    business: BusinessId;
+    zones: readonly Station[];
     select: (id: ZoneId) => void;
     interact: (id: ZoneId) => void;
     phoneOpen: boolean;
@@ -73,7 +77,7 @@
 
     import('./store-scene').then(({ mountStore }) => {
       if (cancelled) return;
-      scene = mountStore(host, () => { status = 'fallback'; stop(); }, (id) => {
+      scene = mountStore(host, business, zones, () => { status = 'fallback'; stop(); }, (id) => {
         if (id === nearby) return;
         nearby = id;
         if (id) {
@@ -103,15 +107,17 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The 3D viewport receives keyboard input for the avatar.) -->
-<div class="viewport" bind:this={viewport} class:ready={status === 'ready'} role="application" aria-label="Recorrido por la tienda" aria-describedby="movement-hint" tabindex={status === 'ready' ? 0 : -1} onkeydown={walk} onkeyup={stop}>
+<div class="viewport" bind:this={viewport} class:ready={status === 'ready'} role="application" aria-label="Recorrido 3D" aria-describedby="movement-hint" tabindex={status === 'ready' ? 0 : -1} onkeydown={walk} onkeyup={stop}>
   <div class="world" bind:this={host} aria-hidden="true"></div>
-  {#if status !== 'ready'}
+  {#if status === 'loading'}
+    <div class="loading"><Spinner size={72} mensaje="Cargando vista 3D…" /></div>
+  {:else if status === 'fallback'}
     <div class="floorplan" aria-label="Plano de la sucursal">
       <div class="aisle"></div><div class="aisle"></div>
     </div>
   {/if}
 
-  <div class="pins" class:static-pins={status !== 'ready'}>
+  <div class="pins" class:static-pins={status !== 'ready'} hidden={status === 'loading'}>
     {#each zones as zone, index (zone.id)}
       <button
         class="pin"
@@ -146,7 +152,7 @@
       <button class="reset" aria-label="Restablecer vista" onclick={() => scene?.reset()}>⟲</button>
     </div>
   {/if}
-  <div class="guide">
+  <div class="guide" hidden={status === 'loading'}>
     <span class="hint" id="movement-hint">
       {status === 'ready' ? 'Camina hasta el círculo · Arrastra para girar' : status === 'loading' ? 'Cargando vista 3D…' : 'Toca un punto del plano'}
     </span>
@@ -165,9 +171,11 @@
   .ready .world { visibility: visible; }
   .world :global(canvas) { display: block; width: 100%; height: 100%; touch-action: pan-y; }
   .pins { pointer-events: none; }
-  .pin { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: auto; display: flex; align-items: center; gap: 7px; padding: 5px 10px 5px 5px; border: 1px solid var(--border-subtle); border-radius: 50px; background: var(--bg-sunken); color: white; font-size: .9rem; box-shadow: 0 4px 12px #112b2b35; }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-main); background: var(--bg-sunken); }
+  [hidden] { display: none !important; }
+  .pin { position: absolute; transform: translate(-50%, -100%); width: max-content; max-width: 146px; text-align: left; line-height: 1.05; pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 5px 9px 5px 5px; border: 1px solid var(--border-subtle); border-radius: 15px; background: var(--bg-sunken); color: white; font-size: .91rem; box-shadow: 0 4px 12px #112b2b35; }
   .pin.active { background: var(--pin); color: #112b24; border-color: #112b24; z-index: 1; }
-  .pin span { display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--pin); color: #112b24; }
+  .pin span { display: grid; place-items: center; flex: 0 0 21px; height: 21px; border-radius: 50%; background: var(--pin); color: #112b24; }
   .pin.active span { background: #112b24; color: var(--pin); }
   .controls { position: absolute; right: 10px; top: 10px; display: flex; gap: 3px; }
   .controls button, .walk button { border: 1px solid var(--border-subtle); border-radius: 8px; width: 32px; height: 32px; background: var(--bg-sunken); color: var(--text-main); cursor: pointer; }
@@ -183,7 +191,7 @@
   @media (max-width: 760px) {
     .viewport { min-height: 430px; height: min(64svh, 520px); }
     .controls button { width: 38px; height: 38px; }
-    .pin { min-height: 38px; }
+    .pin { min-height: 38px; max-width: 120px; font-size: .84rem; }
   }
   .floorplan { position: absolute; inset: 12% 14% 20%; overflow: hidden; border: 10px solid #32554b; border-radius: 14px; background: repeating-linear-gradient(90deg,#cca379 0 16px,#d7af88 17px 33px); box-shadow: 0 18px 28px #283e3b40; display: flex; justify-content: center; gap: 18%; padding-top: 12%; }
   .aisle { width: 14%; height: 75%; background: repeating-linear-gradient(#2e786d 0 13px,#e4ddbc 14px 27px); border: 4px solid #284d44; border-radius: 5px; }

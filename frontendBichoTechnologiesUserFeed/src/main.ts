@@ -1,7 +1,12 @@
-import { mount } from 'svelte'
+import { mount } from 'svelte';
 import '@fontsource/patrick-hand';
-import './app.css'
+import './app.css';
 
-const showcase = new URLSearchParams(location.search).has('componentes');
-const { default: App } = showcase ? await import('./ComponentShowcase.svelte') : await import('./App.svelte');
-mount(App, { target: document.getElementById('app')! });
+const params = new URLSearchParams(location.search);
+const { default: Page } = params.has('componentes')
+  ? await import('./ComponentShowcase.svelte')
+  : params.has('acceso')
+    ? await import('./lib/auth/SignInPage.svelte')
+    : await import('./App.svelte');
+
+mount(Page, { target: document.getElementById('app')! });

@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { alternativePrice, coffeePrice, colaDiscount, colaPrice, produce, type Answers, type ZoneId } from './retail-demo';
+  import ColaArt from './ColaArt.svelte';
+  import ServiceArt from './ServiceArt.svelte';
+  import type { Station } from './businesses';
+  import { alternativePrice, coffeePrice, colaDiscount, colaPrice, colas, produce, type Answers, type ZoneId } from './retail-demo';
 
-  let { zone, answers, close }: { zone: ZoneId; answers: Answers; close: () => void } = $props();
+  let { zone, station, answers, close }: { zone: ZoneId; station?: Station; answers: Answers; close: () => void } = $props();
   const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 2 });
   const fruit = $derived(answers.service === 'Fruta y verdura');
   const frequency = $derived(Number(answers.frequency ?? 0));
@@ -18,8 +21,8 @@
     name, votes: [20, 18, 12, 11, 8, 8, 6, 5, 4, 3, 3, 2][index] + Number(Array.isArray(answers.produce) && answers.produce.includes(name)),
   })).sort((a, b) => b.votes - a.votes).slice(0, 5));
   const serviceVotes = $derived([
-    { label: 'Café de máquina', votes: 26 + Number(!fruit), stock: coffee.stock, profit: coffee.profit },
-    { label: 'Fruta y verdura', votes: 23 + Number(fruit), stock: 46 + (fruit ? frequency : 0), profit: (46 + (fruit ? frequency : 0)) * 9 },
+    { label: 'Café de máquina' as const, votes: 26 + Number(!fruit), stock: coffee.stock, profit: coffee.profit },
+    { label: 'Fruta y verdura' as const, votes: 23 + Number(fruit), stock: 46 + (fruit ? frequency : 0), profit: (46 + (fruit ? frequency : 0)) * 9 },
   ].sort((a, b) => b.votes - a.votes));
 
   const drinkScenarios = $derived.by(() => {
@@ -27,9 +30,9 @@
     const otherPrice = answers.alternativePrice === 'No' ? Number(answers.price ?? alternativePrice) : alternativePrice;
     const otherIntent = answers.alternative === 'Sí' && otherPrice > 12 ? 3 : 0;
     return [
-      { label: 'Descontar Cola Ola', stock: 3 + discountIntent, price: colaPrice - colaDiscount },
-      { label: 'Probar otra cola', stock: 2 + otherIntent, price: otherIntent ? otherPrice : alternativePrice },
-      { label: 'Reforzar stock de Cola Faro', stock: 4, price: null },
+      { ...colas[1], action: 'Aplicar descuento', stock: 3 + discountIntent, price: colaPrice - colaDiscount },
+      { ...colas[2], action: 'Probar el lanzamiento', stock: 2 + otherIntent, price: otherIntent ? otherPrice : alternativePrice },
+      { ...colas[0], action: 'Reforzar inventario', stock: 4, price: null },
     ].sort((a, b) => b.stock - a.stock);
   });
   const drinkReasons = $derived([
@@ -49,14 +52,26 @@
 
 <aside id="reporte" class="report" tabindex="-1" aria-label="Reporte de la estación">
   <header>
-    <div><p>Resultados simulados</p><h2>{zone === 'novedades' ? 'Nuevos servicios' : zone === 'bebidas' ? 'Ventas de cola' : 'Experiencia en caja'}</h2></div>
+    <h2>{station?.name}</h2>
     <button type="button" aria-label="Cerrar reporte" onclick={close}>×</button>
   </header>
-  {#if zone === 'novedades'}
+  {#if station?.question}
+    <section>
+      <h3>{station.question.text}</h3>
+      {#each station.question.options as choice (choice)}
+        {@const votes = Number(answers.response === choice)}
+        {@render bar(choice, votes, 1, votes === 1 ? 'voto' : 'votos')}
+      {/each}
+    </section>
+    <p class="sample-note">1 respuesta en este recorrido</p>
+  {:else if zone === 'novedades'}
     <section>
       <h3>{serviceVotes[0].votes === serviceVotes[1].votes ? 'Empate en preferencia' : 'Mayor preferencia · ' + serviceVotes[0].label}</h3>
       {#each serviceVotes as item (item.label)}
-        {@render bar(item.label, item.votes, 50, 'votos')}
+        <div class="illustrated">
+          <ServiceArt service={item.label} />
+          {@render bar(item.label, item.votes, 50, 'votos')}
+        </div>
       {/each}
     </section>
     <section>
@@ -78,41 +93,52 @@
     <details><summary>Supuestos</summary><p>49 encuestas simuladas más tu respuesta. Café estima ventas según precios aceptados y un costo de $13 por taza. Fruta y verdura estima una canasta por visita y $9 de margen por canasta.</p></details>
   {:else if zone === 'bebidas'}
     <section>
-      <h3>¿Por qué se compra menos Cola Ola?</h3>
+      <h3>¿Por qué se compra menos la Cola #2 · Ola?</h3>
       {#each drinkReasons as item (item.label)}
         {@render bar(item.label, item.votes, 50, 'votos')}
       {/each}
     </section>
     <section>
-      <h3>Potencial de ventas · unidades/semana</h3>
-      {#each drinkScenarios as scenario (scenario.label)}
-        {@render bar(scenario.label, scenario.stock, 6, 'unid.') }
+      <h3>Ventas adicionales estimadas por semana</h3>
+      {#each drinkScenarios as scenario (scenario.id)}
+        <div class="illustrated">
+          <ColaArt id={scenario.id} size={51} />
+          <div class="scenario">
+            {@render bar(scenario.name, scenario.stock, 6, 'unid.')}
+            <p>{scenario.action}</p>
+          </div>
+        </div>
       {/each}
     </section>
     <section class="recommendation">
-      <h3>Acción con mayor potencial</h3><strong>{drinkScenarios[0].label}</strong>
+      <h3>Acción con mayor potencial</h3><strong>{drinkScenarios[0].action} · {drinkScenarios[0].name}</strong>
       {#if drinkScenarios[0].price !== null}<p>Precio sugerido · {money.format(drinkScenarios[0].price)} MXN</p>{/if}
     </section>
     <details><summary>Supuestos</summary><p>Escenarios simulados sobre una misma semana. La intención frecuente suma 2 unidades, la ocasional 0.5 y la alternativa 3 si el precio supera el costo supuesto de $12. El stock de Cola Faro parte de 4 ventas perdidas por falta de producto.</p></details>
   {:else}
     <section>
-      <h3>Tiempo percibido</h3>
-      {@render bar('Rápido', 31 + Number(answers.wait === 'Rápido'), 50, 'votos')}
-      {@render bar('Aceptable', 12 + Number(answers.wait === 'Aceptable'), 50, 'votos')}
-      {@render bar('Lento', 6 + Number(answers.wait === 'Lento'), 50, 'votos')}
+      <h3>Atención de los colaboradores en caja</h3>
+      {@render bar('Muy bueno', 31 + Number(answers.wait === 'Muy bueno'), 50, 'votos')}
+      {@render bar('Bueno', 12 + Number(answers.wait === 'Bueno'), 50, 'votos')}
+      {@render bar('Por mejorar', 6 + Number(answers.wait === 'Por mejorar'), 50, 'votos')}
     </section>
   {/if}
 </aside>
 
 <style>
   .report { position: relative; padding: 15px; min-width: 0; background: var(--bg-main); border-left: 1px solid var(--border-subtle); }
-  header { display: flex; align-items: start; justify-content: space-between; gap: 8px; margin-bottom: 11px; }
-  header p { margin: 0; font-size: .85rem; color: var(--accent-mint); }
-  h2 { color: var(--text-main); margin: 0; font-size: 1.55rem; line-height: 1.15; }
+  header { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; margin-bottom: 11px; }
+  h2 { grid-column: 2; text-align: center; color: var(--text-main); margin: 0; font-size: 1.55rem; line-height: 1.15; }
   header button { width: 44px; height: 44px; border-radius: 9px; border: 1px solid var(--border-subtle); color: var(--text-main); background: var(--bg-sunken); font-size: 1.5rem; line-height: 1; }
   section { margin-bottom: 8px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-sunken); padding: 7px 10px; }
   h3 { margin: 0 0 4px; color: var(--accent-mint); font-size: .98rem; line-height: 1.15; }
   .bar + .bar { margin-top: 5px; }
+  .illustrated { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 7px; padding-block: 5px; }
+  .illustrated + .illustrated { border-top: 1px solid var(--border-subtle); }
+  .illustrated :global(svg) { max-width: 100%; height: auto; justify-self: center; }
+  .illustrated + .illustrated .track span { background: var(--brand-blue); }
+  .scenario p { color: var(--text-muted); margin: 2px 0 0; font-size: .83rem; }
+  .sample-note { color: var(--text-muted); margin: 3px 0 0; font-size: .9rem; }
   .bar > div:first-child, li { display: flex; justify-content: space-between; gap: 6px; font-size: .98rem; }
   .bar strong { color: var(--accent-cyan); white-space: nowrap; font-weight: 400; }
   .track { height: 5px; border-radius: 9px; background: #ffffff25; overflow: hidden; }

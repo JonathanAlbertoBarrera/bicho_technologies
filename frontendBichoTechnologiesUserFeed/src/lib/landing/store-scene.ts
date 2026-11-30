@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { zones, type ZoneId } from './retail-demo';
+import type { ZoneId } from './retail-demo';
+import type { BusinessId, Station } from './businesses';
+import { furnishRoom, roomColors } from './business-rooms';
 
-export function mountStore(host: HTMLElement, onContextLost: () => void, onProximity: (id: ZoneId | null) => void) {
+export function mountStore(host: HTMLElement, business: BusinessId, zones: readonly Station[], onContextLost: () => void, onProximity: (id: ZoneId | null) => void) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,12 +33,13 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
   const geometry = new THREE.BoxGeometry();
   const batches = new Map<string, THREE.Matrix4[]>();
   const part = new THREE.Object3D();
-  const teal = '#1b6384';
+  const palette = roomColors[business];
+  const teal = palette.accent;
   const dark = '#132d49';
   const cream = '#f5e5bd';
   const oak = '#b87c49';
   const lime = '#6ae5c9';
-  const obstacles = [{ x: 3.15, z: 2.65, width: 2.97, depth: 1.16 }];
+  const obstacles = business === 'tienda' ? [{ x: 3.15, z: 2.65, width: 2.97, depth: 1.16 }] : [];
 
   function box(color: string, width: number, height: number, depth: number, x: number, y: number, z: number) {
     part.position.set(x, y, z);
@@ -50,7 +53,7 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
   box(dark, 10.25, 0.48, 8.4, 0, -0.33, 0);
   box(teal, 10.35, 0.09, 8.5, 0, -0.15, 0);
   box(oak, 10.12, 0.16, 8.28, 0, -0.08, 0);
-  const wood = ['#cd9e6e', '#d5aa7d', '#dcb58c', '#c99969', '#d2a675'];
+  const wood = palette.floor;
   for (let row = 0; row < 25; row++) {
     for (let plank = 0; plank < 5; plank++) {
       const offset = (row % 3) * 0.36;
@@ -60,7 +63,7 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
       box(wood[(row * 7 + plank * 3) % wood.length], end - start - 0.012, 0.024, 0.318, (start + end) / 2, 0, -3.96 + row * 0.33);
     }
   }
-  box('#cfbd99', 10.16, 2.9, 0.16, 0, 1.45, -4.06);
+  box(palette.wall, 10.16, 2.9, 0.16, 0, 1.45, -4.06);
   box(teal, 0.16, 2.9, 8.18, -5, 1.45, 0);
   box(dark, 10.25, 0.15, 0.25, 0, 2.91, -4.06);
   box(dark, 0.23, 0.15, 8.35, -5, 2.91, 0);
@@ -94,21 +97,24 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
     box(oak, width + 0.06, 0.09, 0.92, x, height, z);
   }
 
-  shelf(-3.35, -3.35, 2.65, 2.3, true, ['#83a83d', '#c58a26', '#dd705d']);
-  shelf(-0.28, -3.35, 2.95, 2.3, true, ['#d59148', '#b95642', '#588489', '#dbbc75']);
-  shelf(2.98, -3.35, 2.85, 2.3, true, ['#629183', '#cc784a', '#e6c77d']);
-  shelf(-2.45, 0.25, 2.05, 1.57, true, ['#da9651', '#a76643', '#759f55', '#e6be7c']);
-  shelf(0.6, 0.55, 2.12, 1.34, false, []);
-  shelf(3.3, -0.7, 1.85, 1.41, true, ['#d99651', '#889e5b', '#bc6c55']);
-
-  // Caja, terminal y banda.
-  box(teal, 2.85, 0.94, 1.04, 3.15, 0.47, 2.65);
-  box(lime, 0.79, 0.74, 0.05, 3.96, 0.49, 3.19);
-  box('#fbebc9', 2.97, 0.12, 1.16, 3.15, 0.99, 2.65);
-  box(dark, 1.19, 0.04, 0.62, 3.73, 1.07, 2.65);
-  box(dark, 0.13, 0.22, 0.13, 2.32, 1.14, 2.65);
-  box(dark, 0.45, 0.3, 0.08, 2.32, 1.36, 2.65);
-  box('#75cabb', 0.38, 0.23, 0.016, 2.32, 1.36, 2.7);
+  if (business === 'tienda') {
+    shelf(-3.35, -3.35, 2.65, 2.3, true, ['#83a83d', '#c58a26', '#dd705d']);
+    shelf(-0.28, -3.35, 2.95, 2.3, true, ['#d59148', '#b95642', '#588489', '#dbbc75']);
+    shelf(2.98, -3.35, 2.85, 2.3, true, ['#629183', '#cc784a', '#e6c77d']);
+    shelf(-2.45, 0.25, 2.05, 1.57, true, ['#da9651', '#a76643', '#759f55', '#e6be7c']);
+    shelf(0.6, 0.55, 2.12, 1.34, false, []);
+    shelf(3.3, -0.7, 1.85, 1.41, true, ['#d99651', '#889e5b', '#bc6c55']);
+    // Caja, terminal y banda.
+    box(teal, 2.85, 0.94, 1.04, 3.15, 0.47, 2.65);
+    box(lime, 0.79, 0.74, 0.05, 3.96, 0.49, 3.19);
+    box('#fbebc9', 2.97, 0.12, 1.16, 3.15, 0.99, 2.65);
+    box(dark, 1.19, 0.04, 0.62, 3.73, 1.07, 2.65);
+    box(dark, 0.13, 0.22, 0.13, 2.32, 1.14, 2.65);
+    box(dark, 0.45, 0.3, 0.08, 2.32, 1.36, 2.65);
+    box('#75cabb', 0.38, 0.23, 0.016, 2.32, 1.36, 2.7);
+  } else {
+    furnishRoom(business, box, obstacles);
+  }
 
   function planter(x: number, z: number) {
     obstacles.push({ x, z, width: 0.72, depth: 0.7 });
@@ -121,7 +127,7 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
     }
   }
   planter(-4.22, 3.22);
-  planter(4.5, -2);
+  if (business === 'tienda') planter(4.5, -2);
   box('#6b8e7c', 1.75, 0.018, 1.3, -0.1, 0.026, 3.37);
   for (let stripe = 0; stripe < 6; stripe++) {
     box('#8fa996', 1.56, 0.011, 0.03, -0.1, 0.038, 2.88 + stripe * 0.19);
@@ -198,7 +204,8 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
       if (!pin) continue;
       const [x, z] = zone.stand;
       projection.set(x, 0.95, z).project(camera);
-      pin.style.left = `${THREE.MathUtils.clamp((projection.x + 1) * width / 2, 55, width - 55)}px`;
+      const edge = width < 760 ? 63 : 76;
+      pin.style.left = `${THREE.MathUtils.clamp((projection.x + 1) * width / 2, edge, width - edge)}px`;
       pin.style.top = `${THREE.MathUtils.clamp((1 - projection.y) * height / 2, 38, height - 85)}px`;
     }
   }
@@ -320,6 +327,7 @@ export function mountStore(host: HTMLElement, onContextLost: () => void, onProxi
       shade.geometry.dispose();
       texture.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };
