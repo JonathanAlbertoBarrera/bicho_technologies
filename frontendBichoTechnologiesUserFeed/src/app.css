@@ -1,0 +1,51 @@
+:root {
+  /* === PALETA OFICIAL BICHO TECHNOLOGIES === */
+  --bg-main: #0D2136;          /* Lienzo global (Nivel 0) */
+  --bg-surface: #1B3E63;       /* Tarjetas, Secciones y Tabla (Nivel 1 - Luminoso) */
+  --bg-sunken: #091726;        /* Inputs, Buscador y Cabeceras (Nivel -1 - Hundido) */
+
+  --text-main: #FFFFFF;        /* Texto principal */
+  --accent-mint: #6AE5C9;      /* Subtítulos e Innovación */
+  --accent-cyan: #4CE0E5;      /* Detalles de la marca */
+  --brand-blue: #2377C4;       /* Azul Eléctrico */
+  --highlight-yellow: #FCE496; /* Amarillo Crema */
+  --alert-coral: #FF8882;      /* Coral Suave */
+
+  /* === VARIACIONES Y BORDES === */
+  --bg-card: var(--bg-surface);
+  --border-subtle: rgba(106, 229, 201, 0.35);
+  --text-muted: rgba(255, 255, 255, 0.85);
+
+  /* === TIPOGRAFÍA === */
+  --font-main: 'Patrick Hand', cursive;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-main);
+  font-size: 19px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  margin-top: 0;
+  font-weight: 400;
+}
+
+h2 {
+  color: var(--accent-mint);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}

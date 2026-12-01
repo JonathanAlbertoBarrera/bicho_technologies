@@ -1,1 +1,53 @@
-spring.application.name=backendBichoTechnologiesUserFeed
+# Copia esta plantilla a application.properties únicamente si el archivo local no existe.
+spring.application.name=bicho
+server.port=8080
+
+# PostgreSQL en Docker. Crea manualmente el usuario de conexion.
+spring.datasource.url=jdbc:postgresql://localhost:5732/investigaciones_database
+spring.datasource.username=
+spring.datasource.password=
+spring.datasource.hikari.maximum-pool-size=8
+spring.jpa.hibernate.ddl-auto=validate
+spring.jpa.open-in-view=false
+
+# Flyway aplica las migraciones pendientes al arrancar. En local dejalo activo.
+spring.flyway.enabled=true
+spring.flyway.user=postgres
+spring.flyway.password=postgres
+spring.flyway.placeholders.runtimeuser=${spring.datasource.username}
+spring.flyway.placeholders.adminemail=${bicho.bootstrap.admin-email}
+spring.flyway.placeholders.adminhash=${bicho.bootstrap.admin-password-hash}
+
+# Sesión y administrador inicial.
+bicho.auth.public-origin=http://localhost:5173
+bicho.auth.secure-cookies=false
+bicho.auth.jwt-secret=REEMPLAZAR_CLAVE_JWT_BASE64
+bicho.bootstrap.admin-email=barrerajonathan866@gmail.com
+bicho.bootstrap.admin-password-hash=
+
+# Google OAuth. Activa el interruptor y completa los dos campos cuando lo uses.
+bicho.auth.google-enabled=false
+bicho.auth.google-client-id=
+bicho.auth.google-client-secret=
+
+# Recuperación por correo. Actívala cuando tengas SMTP y un remitente autorizado.
+bicho.auth.recovery-enabled=false
+bicho.auth.mail-from=
+spring.mail.host=
+spring.mail.port=587
+spring.mail.username=
+spring.mail.password=
+spring.mail.properties.mail.smtp.auth=true
+spring.mail.properties.mail.smtp.starttls.enable=true
+spring.mail.properties.mail.smtp.starttls.required=true
+spring.mail.properties.mail.smtp.connectiontimeout=5000
+spring.mail.properties.mail.smtp.timeout=5000
+spring.mail.properties.mail.smtp.writetimeout=5000
+
+server.shutdown=graceful
+server.error.include-message=never
+server.servlet.session.timeout=5m
+server.servlet.session.tracking-modes=cookie
+server.servlet.session.cookie.http-only=true
+server.servlet.session.cookie.secure=${bicho.auth.secure-cookies}
+server.servlet.session.cookie.same-site=lax
