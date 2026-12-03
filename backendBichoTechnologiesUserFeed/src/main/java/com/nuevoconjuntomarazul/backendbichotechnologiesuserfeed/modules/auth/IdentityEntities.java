@@ -14,16 +14,23 @@ class Account {
     @Column(nullable = false, unique = true, length = 254) String email;
     @Column(name = "password_hash") String passwordHash;
     @Column(name = "google_subject") String googleSubject;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "role") Role role;
+    @ManyToMany
+    @JoinTable(name = "app_account_role", joinColumns = @JoinColumn(name = "account_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_name"))
+    Set<Role> roles = new LinkedHashSet<>();
     boolean enabled = true;
     protected Account() {}
+    boolean hasRole(String code) { return roles.stream().anyMatch(role -> role.code().equals(code)); }
+    java.util.List<String> roleCodes() { return roles.stream().map(Role::code).sorted().toList(); }
+    java.util.List<String> permissionCodes() {
+        return roles.stream().flatMap(role -> role.grants().stream()).map(Permission::code).distinct().sorted().toList();
+    }
     Account(String email, String passwordHash, String googleSubject, Role role) {
         this.id = UUID.randomUUID();
         this.email = email;
         this.passwordHash = passwordHash;
         this.googleSubject = googleSubject;
-        this.role = role;
+        this.roles.add(role);
     }
 }
 

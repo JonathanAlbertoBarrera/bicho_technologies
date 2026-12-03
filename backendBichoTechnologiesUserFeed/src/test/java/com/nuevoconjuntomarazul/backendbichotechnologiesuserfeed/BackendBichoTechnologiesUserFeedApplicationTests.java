@@ -100,12 +100,51 @@ class BackendBichoTechnologiesUserFeedApplicationTests {
         assertEquals(201, admin.write("/api/admin/roles", "POST", "{\"name\":\"" + role + "\"}").statusCode());
         assertEquals(201, admin.write("/api/admin/permissions", "POST", "{\"name\":\"" + permission + "\"}").statusCode());
         assertEquals(200, admin.write("/api/admin/roles/" + role, "PUT", "{\"permissions\":[\"" + permission + "\"]}").statusCode());
-        assertEquals(200, admin.write("/api/admin/users/" + own, "PUT", "{\"role\":\"" + role + "\",\"enabled\":true}").statusCode());
+        assertEquals(200, admin.write("/api/admin/users/" + own, "PUT", "{\"roles\":[\"" + role + "\",\"USER_ENCUESTADO\"],\"enabled\":true}").statusCode());
         assertTrue(user.get("/api/users/me").body().contains(permission));
         assertEquals(201, admin.write("/api/admin/users", "POST",
-                "{\"email\":\"" + address() + "\",\"password\":\"TempTest!\",\"role\":\"USER_EMPRESA\"}").statusCode());
-        assertEquals(200, admin.write("/api/admin/users/" + own, "PUT", "{\"role\":\"" + role + "\",\"enabled\":false}").statusCode());
+                "{\"email\":\"" + address() + "\",\"password\":\"TempTest!\",\"roles\":[\"USER_EMPRESA\",\"USER_ENCUESTADO\"]}").statusCode());
+        assertEquals(200, admin.write("/api/admin/users/" + own, "PUT", "{\"roles\":[\"" + role + "\"],\"enabled\":false}").statusCode());
         assertEquals(401, user.get("/api/users/me").statusCode());
+    }
+
+    @Test
+    void companyPermissionsAreIndependentAndCanComeFromDifferentRoles() throws Exception {
+        var admin = new Browser();
+        assertEquals(200, admin.post("login", credentials("admin@example.test", "IntegrationOnly!")).statusCode());
+        var company = admin.write("/api/empresas", "POST", "{\"nombre\":\"Empresa de prueba\"}");
+        assertEquals(201, company.statusCode());
+        String path = "/api/empresas/" + json.readTree(company.body()).path("data").path("id").asText();
+        assertEquals(200, admin.get("/api/empresas").statusCode());
+
+        var worker = registered(address());
+        String account = json.readTree(worker.get("/api/users/me").body()).path("data").path("id").asText();
+        assertEquals(403, worker.get(path).statusCode());
+        assertEquals(403, worker.get("/api/empresas").statusCode());
+        assertEquals(403, worker.write("/api/empresas", "POST", "{\"nombre\":\"Bloqueada\"}").statusCode());
+        assertEquals(403, worker.write(path, "PUT", "{\"nombre\":\"Bloqueada\"}").statusCode());
+        assertEquals(403, worker.write(path + "/estatus", "PATCH", "{\"activa\":false}").statusCode());
+
+        String consulta = "USER_CONSULTA_" + UUID.randomUUID().toString().replace("-", "").toUpperCase();
+        String edicion = "USER_EDICION_" + UUID.randomUUID().toString().replace("-", "").toUpperCase();
+        assertEquals(201, admin.write("/api/admin/roles", "POST", "{\"name\":\"" + consulta + "\"}").statusCode());
+        assertEquals(201, admin.write("/api/admin/roles", "POST", "{\"name\":\"" + edicion + "\"}").statusCode());
+        assertEquals(200, admin.write("/api/admin/roles/" + consulta, "PUT",
+                "{\"permissions\":[\"EMPRESA_CONSULTAR\"]}").statusCode());
+        assertEquals(200, admin.write("/api/admin/roles/" + edicion, "PUT",
+                "{\"permissions\":[\"EMPRESA_EDITAR\",\"EMPRESA_CAMBIAR_ESTATUS\"]}").statusCode());
+        assertEquals(200, admin.write("/api/admin/users/" + account, "PUT",
+                "{\"roles\":[\"" + consulta + "\",\"" + edicion + "\"],\"enabled\":true}").statusCode());
+
+        assertEquals(200, worker.get(path).statusCode());
+        assertEquals(403, worker.get("/api/empresas").statusCode());
+        assertEquals(403, worker.write("/api/empresas", "POST", "{\"nombre\":\"Bloqueada\"}").statusCode());
+        assertEquals(200, worker.write(path, "PUT", "{\"nombre\":\"Nombre actualizado\"}").statusCode());
+        assertEquals(200, worker.write(path + "/estatus", "PATCH", "{\"activa\":false}").statusCode());
+        assertTrue(admin.get("/api/empresas?activa=false").body().contains("Nombre actualizado"));
+        assertEquals(403, admin.write(path, "DELETE", null).statusCode());
+        assertEquals(200, admin.get(path).statusCode());
+        assertEquals(200, admin.write(path + "/estatus", "PATCH", "{\"activa\":true}").statusCode());
     }
 
     @Test

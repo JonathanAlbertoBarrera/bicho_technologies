@@ -66,10 +66,15 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain api(HttpSecurity http, Sessions sessions, AuthSettings settings) {
         protectCsrf(http, settings);
-        http.securityMatcher("/api/users/**", "/api/admin/**")
+        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**")
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/admin/**").hasAuthority("PERM_" + Accounts.MANAGE)
                         .requestMatchers(HttpMethod.GET, "/api/users/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/empresas").hasAuthority("PERM_EMPRESA_LISTAR")
+                        .requestMatchers(HttpMethod.GET, "/api/empresas/{id}").hasAuthority("PERM_EMPRESA_CONSULTAR")
+                        .requestMatchers(HttpMethod.POST, "/api/empresas").hasAuthority("PERM_EMPRESA_CREAR")
+                        .requestMatchers(HttpMethod.PUT, "/api/empresas/{id}").hasAuthority("PERM_EMPRESA_EDITAR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/empresas/{id}/estatus").hasAuthority("PERM_EMPRESA_CAMBIAR_ESTATUS")
                         .anyRequest().denyAll())
                 .requestCache(cache -> cache.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

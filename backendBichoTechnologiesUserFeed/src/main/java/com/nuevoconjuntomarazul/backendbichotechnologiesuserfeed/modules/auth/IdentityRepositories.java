@@ -16,7 +16,6 @@ interface AccountRepository extends JpaRepository<Account, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.id = :id")
     Optional<Account> lockById(@Param("id") UUID id);
-    boolean existsByRoleName(String role);
 }
 interface RoleRepository extends JpaRepository<Role, String> {}
 interface PermissionRepository extends JpaRepository<Permission, String> {}

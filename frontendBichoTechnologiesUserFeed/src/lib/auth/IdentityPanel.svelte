@@ -1,41 +1,36 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { apiRequest, AuthError, authPost, type Profile } from './client';
+  import { sessionRequest, AuthError, type Profile } from './client';
+  import CompanyPanel from '../empresas/CompanyPanel.svelte';
   let { profile, pending, logout }: { profile: Profile; pending: boolean; logout: () => void } = $props();
   interface Role { name: string; permissions: string[]; builtIn: boolean }
   let users = $state<Profile[]>([]);
   let roles = $state<Role[]>([]);
   let permissions = $state<string[]>([]);
-  let tab = $state<'Usuarios' | 'Roles' | 'Permisos'>('Usuarios');
+  const hasIdentity = $derived(profile.permissions.includes('GESTIONAR_IDENTIDAD'));
+  const hasCompanies = $derived(profile.permissions.some((code) => code.startsWith('EMPRESA_')));
+  let tab = $state('Usuarios');
+  const activeTab = $derived(hasIdentity ? tab : 'Empresas');
   let page = $state(0);
   let busy = $state(false);
   let message = $state('');
   let email = $state('');
   let password = $state('');
-  let userRole = $state('USER_ENCUESTADO');
+  let userRoles = $state<string[]>(['USER_ENCUESTADO']);
   let roleName = $state('');
   let permissionName = $state('');
-  let edits = $state<Record<string, { role: string; enabled: boolean }>>({});
+  let edits = $state<Record<string, { roles: string[]; enabled: boolean }>>({});
   let grants = $state<Record<string, string[]>>({});
   const codePattern = '[A-Z][A-Z0-9_]{2,59}';
-  let refreshing: Promise<void> | undefined;
-
-  async function request<T>(path: string, method?: string, data?: object) {
-    try {
-      return await apiRequest<T>('/api/admin' + path, method, data);
-    } catch (error) {
-      if (!(error instanceof AuthError) || error.status !== 401) throw error;
-      refreshing ??= authPost('refresh').finally(() => { refreshing = undefined; });
-      await refreshing;
-      return apiRequest<T>('/api/admin' + path, method, data);
-    }
+  function request<T>(path: string, method?: string, data?: object) {
+    return sessionRequest<T>('/api/admin' + path, method, data);
   }
 
   async function load() {
     [users, roles, permissions] = await Promise.all([
       request<Profile[]>('/users?page=' + page), request<Role[]>('/roles'), request<string[]>('/permissions'),
     ]);
-    edits = Object.fromEntries(users.map((user) => [user.id, { role: user.role, enabled: user.enabled }]));
+    edits = Object.fromEntries(users.map((user) => [user.id, { roles: [...user.roles], enabled: user.enabled }]));
     grants = Object.fromEntries(roles.map((role) => [role.name, role.permissions]));
   }
 
@@ -65,35 +60,44 @@
     });
   }
 
-  onMount(() => { void perform(load); });
+  onMount(() => { if (hasIdentity) void perform(load); });
 </script>
 
 <section class="identity-panel" aria-labelledby="identidad">
-  <header><div><h1 id="identidad">Gestión de acceso</h1><p>{profile.email}</p></div>
+  <header><div><h1 id="identidad">{hasIdentity ? 'Gestión de acceso' : 'Gestión de empresas'}</h1><p>{profile.email}</p></div>
     <button disabled={pending || busy} onclick={logout}>Cerrar sesión</button>
   </header>
   <nav aria-label="Gestión de acceso">
-    {#each ['Usuarios', 'Roles', 'Permisos'] as item}
-      <button aria-pressed={tab === item} onclick={() => (tab = item as typeof tab)}>{item}</button>
+    {#each [...(hasIdentity ? ['Usuarios', 'Roles', 'Permisos'] : []), ...(hasCompanies ? ['Empresas'] : [])] as item}
+      <button aria-pressed={activeTab === item} onclick={() => (tab = item)}>{item}</button>
     {/each}
   </nav>
   {#if message}<p class="status" role="status">{message}</p>{/if}
-  {#if tab === 'Usuarios'}
-    <form onsubmit={(event) => { event.preventDefault(); void mutate('/users', 'POST', { email, password, role: userRole }, 'Usuario creado'); password = ''; }}>
+  {#if activeTab === 'Empresas'}
+    <CompanyPanel grants={profile.permissions} />
+  {:else if activeTab === 'Usuarios'}
+    <form onsubmit={(event) => { event.preventDefault(); void mutate('/users', 'POST', { email, password, roles: userRoles }, 'Usuario creado'); password = ''; }}>
       <label>Correo <input type="email" bind:value={email} required maxlength="254" /></label>
       <label>Contraseña inicial <input type="password" bind:value={password} required minlength="8" maxlength="128" autocomplete="new-password" /></label>
-      <label>Rol <select bind:value={userRole}>{#each roles as role}<option value={role.name}>{role.name}</option>{/each}</select></label>
-      <button class="primary" disabled={busy || !roles.length}>Crear usuario</button>
+      <fieldset><legend>Roles</legend>
+        {#each roles as role (role.name)}
+          <label class="check"><input type="checkbox" value={role.name} bind:group={userRoles} /> {role.name}</label>
+        {/each}
+      </fieldset>
+      <button class="primary" disabled={busy || !roles.length || !userRoles.length}>Crear usuario</button>
     </form>
     <ul>
       {#each users as user (user.id)}
         <li>
           <strong>{user.email}</strong>
-          <label>Rol <select bind:value={edits[user.id].role} disabled={user.role === 'USER_ADMINISTRADORJ'}>
-            {#each roles as role}<option value={role.name}>{role.name}</option>{/each}
-          </select></label>
-          <label class="check"><input type="checkbox" bind:checked={edits[user.id].enabled} disabled={user.role === 'USER_ADMINISTRADORJ'} /> Activo</label>
-          <button disabled={busy || user.role === 'USER_ADMINISTRADORJ'} onclick={() => mutate('/users/' + user.id, 'PUT', edits[user.id], 'Usuario actualizado')}>Guardar</button>
+          <fieldset><legend>Roles</legend>
+            {#each roles as role (role.name)}
+              <label class="check"><input type="checkbox" value={role.name} bind:group={edits[user.id].roles}
+                disabled={role.name === 'USER_ADMINISTRADORJ' && user.roles.includes(role.name)} /> {role.name}</label>
+            {/each}
+          </fieldset>
+          <label class="check"><input type="checkbox" bind:checked={edits[user.id].enabled} disabled={user.roles.includes('USER_ADMINISTRADORJ')} /> Activo</label>
+          <button disabled={busy || !edits[user.id].roles.length} onclick={() => mutate('/users/' + user.id, 'PUT', edits[user.id], 'Usuario actualizado')}>Guardar</button>
         </li>
       {/each}
     </ul>
@@ -102,7 +106,7 @@
       <span>Página {page + 1}</span>
       <button disabled={busy || users.length < 50} onclick={() => movePage(1)}>Siguiente</button>
     </div>
-  {:else if tab === 'Roles'}
+  {:else if activeTab === 'Roles'}
     <form onsubmit={(event) => { event.preventDefault(); void mutate('/roles', 'POST', { name: roleName }, 'Rol creado'); }}>
       <label>Nombre del rol <input bind:value={roleName} placeholder="USER_SUPERVISOR" pattern={codePattern} required /></label>
       <button class="primary" disabled={busy}>Crear rol</button>
@@ -112,7 +116,7 @@
         <li class="role">
           <strong>{role.name}</strong>
           {#if role.name === 'USER_ADMINISTRADORJ'}
-            <span>GESTIONAR_IDENTIDAD</span>
+            <span>{role.permissions.join(' · ')}</span>
           {:else}
             <fieldset><legend>Permisos</legend>
               {#each permissions.filter((name) => name !== 'GESTIONAR_IDENTIDAD') as name (name)}
@@ -120,7 +124,6 @@
               {/each}
             </fieldset>
             <button disabled={busy} onclick={() => mutate('/roles/' + role.name, 'PUT', { permissions: grants[role.name] }, 'Permisos guardados')}>Guardar permisos</button>
-            {#if !role.builtIn}<button disabled={busy} onclick={() => mutate('/roles/' + role.name, 'DELETE', undefined, 'Rol eliminado')}>Eliminar rol</button>{/if}
           {/if}
         </li>
       {/each}
@@ -133,7 +136,6 @@
     <ul>
       {#each permissions as permission (permission)}
         <li><strong>{permission}</strong>
-          {#if permission !== 'GESTIONAR_IDENTIDAD'}<button disabled={busy} onclick={() => mutate('/permissions/' + permission, 'DELETE', undefined, 'Permiso eliminado')}>Eliminar</button>{/if}
         </li>
       {/each}
     </ul>
@@ -150,7 +152,7 @@
   form { border: 1px solid var(--border-subtle); border-radius: 9px; padding: 10px; }
   label { display: grid; gap: 3px; }
   .check { display: flex; align-items: center; gap: 5px; align-self: center; }
-  input, select, button { font-size: .95rem; border: 1px solid var(--border-subtle); min-height: 36px; border-radius: 6px; padding: 5px 8px; color: var(--text-main); background: var(--bg-main); }
+  input, button { font-size: .95rem; border: 1px solid var(--border-subtle); min-height: 36px; border-radius: 6px; padding: 5px 8px; color: var(--text-main); background: var(--bg-main); }
   input[type=checkbox] { min-height: 0; accent-color: var(--accent-mint); }
   button { cursor: pointer; }
   button:disabled { opacity: .55; cursor: default; }

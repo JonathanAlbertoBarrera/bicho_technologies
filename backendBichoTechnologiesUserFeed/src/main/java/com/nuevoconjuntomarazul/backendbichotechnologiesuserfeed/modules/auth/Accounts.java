@@ -85,8 +85,8 @@ class Accounts {
     }
 
     static Profile profileOf(Account account) {
-        return new Profile(account.id, account.email, account.role.code(), account.enabled,
-                account.role.grants().stream().map(Permission::code).sorted().toList());
+        return new Profile(account.id, account.email, account.roleCodes(), account.enabled,
+                account.permissionCodes());
     }
 
     @Transactional
@@ -111,5 +111,5 @@ class Accounts {
         return true;
     }
 
-    record Profile(UUID id, String email, String role, boolean enabled, java.util.List<String> permissions) {}
+    record Profile(UUID id, String email, java.util.List<String> roles, boolean enabled, java.util.List<String> permissions) {}
 }

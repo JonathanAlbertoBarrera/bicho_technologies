@@ -118,7 +118,7 @@
 </script>
 
 
-{#if profile?.permissions.includes('GESTIONAR_IDENTIDAD')}
+{#if profile?.permissions.some((code) => code === 'GESTIONAR_IDENTIDAD' || code.startsWith('EMPRESA_'))}
   <IdentityPanel {profile} {pending} {logout} />
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 {:else}
