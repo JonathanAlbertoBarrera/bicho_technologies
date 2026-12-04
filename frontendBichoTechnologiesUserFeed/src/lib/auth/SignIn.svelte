@@ -2,7 +2,8 @@
   import { onMount, tick } from 'svelte';
   import logo from '../../assets/logoBicho_Tec.webp';
   import Spinner from '../common/components/BichoSpinner.svelte';
-  import IdentityPanel from './IdentityPanel.svelte';
+  import AdminWorkspace from './AdminWorkspace.svelte';
+  import { canOpenAccess, canOpenCompanies } from './adminNavigation';
   import { AuthError, authControls, authPost, loadProfile, type Profile } from './client';
 
   type View = 'login' | 'register' | 'recovery' | 'reset';
@@ -118,8 +119,8 @@
 </script>
 
 
-{#if profile?.permissions.some((code) => code === 'GESTIONAR_IDENTIDAD' || code.startsWith('EMPRESA_'))}
-  <IdentityPanel {profile} {pending} {logout} />
+{#if profile && (canOpenAccess(profile.permissions) || canOpenCompanies(profile.permissions))}
+  <AdminWorkspace {profile} {pending} {logout} />
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 {:else}
 <div class="computer">

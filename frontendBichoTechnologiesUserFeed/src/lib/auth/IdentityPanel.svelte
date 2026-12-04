@@ -1,165 +1,220 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { sessionRequest, AuthError, type Profile } from './client';
-  import CompanyPanel from '../empresas/CompanyPanel.svelte';
-  let { profile, pending, logout }: { profile: Profile; pending: boolean; logout: () => void } = $props();
+  import Spinner from '../common/components/BichoSpinner.svelte';
+  import { focusEditor } from './focusEditor';
+  import Icon from '../common/components/Icono.svelte';
+
   interface Role { name: string; permissions: string[]; builtIn: boolean }
-  let users = $state<Profile[]>([]);
+  interface UserPage { items: Profile[]; page: number; hasNext: boolean }
+  const tabs = ['Usuarios', 'Roles', 'Permisos'] as const;
+  const admin = 'USER_ADMINISTRADORJ';
+  const codePattern = '[A-Z][A-Z0-9_]{2,59}';
+  let tab = $state<typeof tabs[number]>('Usuarios');
+  let users = $state<UserPage>({ items: [], page: 0, hasNext: false });
   let roles = $state<Role[]>([]);
   let permissions = $state<string[]>([]);
-  const hasIdentity = $derived(profile.permissions.includes('GESTIONAR_IDENTIDAD'));
-  const hasCompanies = $derived(profile.permissions.some((code) => code.startsWith('EMPRESA_')));
-  let tab = $state('Usuarios');
-  const activeTab = $derived(hasIdentity ? tab : 'Empresas');
-  let page = $state(0);
+  let search = $state('');
+  let applied = $state('');
+  let assignmentSearch = $state('');
   let busy = $state(false);
+  let loaded = $state(false);
+  let failed = $state(false);
   let message = $state('');
-  let email = $state('');
+  let creating = $state(false);
+  let selected = $state('');
+  let name = $state('');
   let password = $state('');
-  let userRoles = $state<string[]>(['USER_ENCUESTADO']);
-  let roleName = $state('');
-  let permissionName = $state('');
-  let edits = $state<Record<string, { roles: string[]; enabled: boolean }>>({});
-  let grants = $state<Record<string, string[]>>({});
-  const codePattern = '[A-Z][A-Z0-9_]{2,59}';
+  let assigned = $state<string[]>([]);
+  let enabled = $state(true);
+  const selectedUser = $derived(users.items.find((user) => user.id === selected));
+  const selectedRole = $derived(roles.find((role) => role.name === selected));
+  const includes = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
+  const catalog = $derived(permissions.filter((permission) => includes(permission, search)));
+  const visibleRoles = $derived(roles.filter((role) => includes(role.name, search)));
+  const roleOptions = $derived(roles.filter((role) => includes(role.name, assignmentSearch)));
+  const permissionOptions = $derived(permissions.filter((permission) =>
+    permission !== 'GESTIONAR_IDENTIDAD' && includes(permission, assignmentSearch)));
+
   function request<T>(path: string, method?: string, data?: object) {
     return sessionRequest<T>('/api/admin' + path, method, data);
   }
 
-  async function load() {
-    [users, roles, permissions] = await Promise.all([
-      request<Profile[]>('/users?page=' + page), request<Role[]>('/roles'), request<string[]>('/permissions'),
-    ]);
-    edits = Object.fromEntries(users.map((user) => [user.id, { roles: [...user.roles], enabled: user.enabled }]));
-    grants = Object.fromEntries(roles.map((role) => [role.name, role.permissions]));
+  async function loadUsers(page = 0, email = applied) {
+    users = await request<UserPage>('/users/search?' + new URLSearchParams({ page: String(page), email }));
+    applied = email;
   }
 
-  async function perform(operation: () => Promise<unknown>, success = '') {
+  async function load() {
+    await Promise.all([loadUsers(users.page), request<Role[]>('/roles').then((data) => roles = data),
+      request<string[]>('/permissions').then((data) => permissions = data)]);
+    loaded = true;
+  }
+
+  async function perform(action: () => Promise<unknown>, success = '') {
     if (busy) return;
     busy = true;
+    failed = false;
     message = '';
-    try {
-      await operation();
-      message = success;
-    } catch (error) {
+    try { await action(); message = success; }
+    catch (error) {
+      failed = true;
       message = error instanceof AuthError ? error.message : 'No se pudo conectar con la API.';
-    } finally {
-      busy = false;
-    }
+    } finally { busy = false; }
   }
 
-  async function mutate(path: string, method: string, data: object | undefined, success: string) {
-    await perform(async () => { await request(path, method, data); await load(); }, success);
+  function toggleAssignment(code: string, checked: boolean) {
+    assigned = checked ? [...assigned, code] : assigned.filter((item) => item !== code);
   }
 
-  async function movePage(delta: number) {
-    const previous = page;
-    await perform(async () => {
-      page += delta;
-      try { await load(); } catch (error) { page = previous; throw error; }
-    });
+  function closeEditor() {
+    creating = false;
+    selected = '';
+    name = '';
+    password = '';
+    assignmentSearch = '';
+    assigned = [];
   }
 
-  onMount(() => { if (hasIdentity) void perform(load); });
+  function switchTab(next: typeof tab) {
+    if (tab === next) return;
+    closeEditor();
+    tab = next;
+    search = next === 'Usuarios' ? applied : '';
+  }
+
+  function editUser(user: Profile) {
+    closeEditor();
+    selected = user.id;
+    assigned = [...user.roles];
+    enabled = user.enabled;
+  }
+
+  function editRole(role: Role) {
+    closeEditor();
+    selected = role.name;
+    assigned = [...role.permissions];
+  }
+
+  function save(event: SubmitEvent) {
+    event.preventDefault();
+    const operation = tab === 'Usuarios'
+      ? creating ? ['/users', 'POST', { email: name, password, roles: assigned }] as const
+        : ['/users/' + selected, 'PUT', { roles: assigned, enabled }] as const
+      : creating ? [tab === 'Roles' ? '/roles' : '/permissions', 'POST', { name }] as const
+        : ['/roles/' + selected, 'PUT', { permissions: assigned }] as const;
+    void perform(async () => {
+      await request(operation[0], operation[1], operation[2]);
+      closeEditor();
+      await load();
+    }, 'Cambios guardados.');
+  }
+
+  onMount(() => { void perform(load); });
 </script>
 
-<section class="identity-panel" aria-labelledby="identidad">
-  <header><div><h1 id="identidad">{hasIdentity ? 'Gestión de acceso' : 'Gestión de empresas'}</h1><p>{profile.email}</p></div>
-    <button disabled={pending || busy} onclick={logout}>Cerrar sesión</button>
+<section aria-labelledby="access-title">
+  <header class="admin-hero access-hero">
+    <div class="admin-emblem"><Icon nombre="config" size={30} /></div>
+    <div><h1 id="access-title">Gestión de permisos</h1><p>Administra cuentas, asigna roles y consulta el catálogo de permisos.</p></div>
   </header>
-  <nav aria-label="Gestión de acceso">
-    {#each [...(hasIdentity ? ['Usuarios', 'Roles', 'Permisos'] : []), ...(hasCompanies ? ['Empresas'] : [])] as item}
-      <button aria-pressed={activeTab === item} onclick={() => (tab = item)}>{item}</button>
+
+  <nav class="admin-tabs" aria-label="Gestión de permisos">
+    {#each tabs as item}
+      <button aria-current={tab === item ? 'page' : undefined} disabled={busy} onclick={() => switchTab(item)}>{item}</button>
     {/each}
   </nav>
-  {#if message}<p class="status" role="status">{message}</p>{/if}
-  {#if activeTab === 'Empresas'}
-    <CompanyPanel grants={profile.permissions} />
-  {:else if activeTab === 'Usuarios'}
-    <form onsubmit={(event) => { event.preventDefault(); void mutate('/users', 'POST', { email, password, roles: userRoles }, 'Usuario creado'); password = ''; }}>
-      <label>Correo <input type="email" bind:value={email} required maxlength="254" /></label>
-      <label>Contraseña inicial <input type="password" bind:value={password} required minlength="8" maxlength="128" autocomplete="new-password" /></label>
-      <fieldset><legend>Roles</legend>
-        {#each roles as role (role.name)}
-          <label class="check"><input type="checkbox" value={role.name} bind:group={userRoles} /> {role.name}</label>
-        {/each}
-      </fieldset>
-      <button class="primary" disabled={busy || !roles.length || !userRoles.length}>Crear usuario</button>
-    </form>
-    <ul>
-      {#each users as user (user.id)}
-        <li>
-          <strong>{user.email}</strong>
-          <fieldset><legend>Roles</legend>
-            {#each roles as role (role.name)}
-              <label class="check"><input type="checkbox" value={role.name} bind:group={edits[user.id].roles}
-                disabled={role.name === 'USER_ADMINISTRADORJ' && user.roles.includes(role.name)} /> {role.name}</label>
-            {/each}
-          </fieldset>
-          <label class="check"><input type="checkbox" bind:checked={edits[user.id].enabled} disabled={user.roles.includes('USER_ADMINISTRADORJ')} /> Activo</label>
-          <button disabled={busy || !edits[user.id].roles.length} onclick={() => mutate('/users/' + user.id, 'PUT', edits[user.id], 'Usuario actualizado')}>Guardar</button>
-        </li>
-      {/each}
-    </ul>
-    <div class="pager">
-      <button disabled={busy || page === 0} onclick={() => movePage(-1)}>Anterior</button>
-      <span>Página {page + 1}</span>
-      <button disabled={busy || users.length < 50} onclick={() => movePage(1)}>Siguiente</button>
-    </div>
-  {:else if activeTab === 'Roles'}
-    <form onsubmit={(event) => { event.preventDefault(); void mutate('/roles', 'POST', { name: roleName }, 'Rol creado'); }}>
-      <label>Nombre del rol <input bind:value={roleName} placeholder="USER_SUPERVISOR" pattern={codePattern} required /></label>
-      <button class="primary" disabled={busy}>Crear rol</button>
-    </form>
-    <ul>
-      {#each roles as role (role.name)}
-        <li class="role">
-          <strong>{role.name}</strong>
-          {#if role.name === 'USER_ADMINISTRADORJ'}
-            <span>{role.permissions.join(' · ')}</span>
-          {:else}
-            <fieldset><legend>Permisos</legend>
-              {#each permissions.filter((name) => name !== 'GESTIONAR_IDENTIDAD') as name (name)}
-                <label class="check"><input type="checkbox" value={name} bind:group={grants[role.name]} /> {name}</label>
-              {/each}
-            </fieldset>
-            <button disabled={busy} onclick={() => mutate('/roles/' + role.name, 'PUT', { permissions: grants[role.name] }, 'Permisos guardados')}>Guardar permisos</button>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+
+  {#if message}<p class="admin-feedback" class:failed role={failed ? 'alert' : 'status'}>{message}</p>{/if}
+  {#if !loaded}
+    {#if busy}<Spinner size={52} mensaje="Cargando gestión de permisos…" />
+    {:else}<button onclick={() => perform(load)}>Volver a intentar</button>{/if}
   {:else}
-    <form onsubmit={(event) => { event.preventDefault(); void mutate('/permissions', 'POST', { name: permissionName }, 'Permiso creado'); }}>
-      <label>Nombre del permiso <input bind:value={permissionName} placeholder="VER_REPORTES" pattern={codePattern} required /></label>
-      <button class="primary" disabled={busy}>Crear permiso</button>
-    </form>
-    <ul>
-      {#each permissions as permission (permission)}
-        <li><strong>{permission}</strong>
-        </li>
-      {/each}
-    </ul>
+    <div class="admin-directory" aria-busy={busy}>
+      <div class="admin-toolbar">
+        <form class="admin-search" onsubmit={(event) => { event.preventDefault(); if (tab === 'Usuarios') { closeEditor(); void perform(() => loadUsers(0, search.trim())); } }}>
+          <Icon nombre="buscar" size={19} />
+          <input aria-label={tab === 'Usuarios' ? 'Buscar por correo' : 'Filtrar ' + tab.toLowerCase()} placeholder={tab === 'Usuarios' ? 'Buscar por correo' : 'Filtrar ' + tab.toLowerCase()} bind:value={search} maxlength="254" type="search" />
+          {#if tab === 'Usuarios'}<button disabled={busy}>Buscar</button>{/if}
+        </form>
+        <button class="admin-primary" disabled={busy} onclick={() => { closeEditor(); creating = true; assigned = ['USER_ENCUESTADO']; }}>
+          <Icon nombre="agregar" size={18} /> {tab === 'Usuarios' ? 'Nuevo usuario' : tab === 'Roles' ? 'Nuevo rol' : 'Nuevo permiso'}
+        </button>
+      </div>
+
+      {#if creating || selected}
+        <form class="admin-editor" use:focusEditor onsubmit={save}>
+          <div class="admin-toolbar">
+            <h2 tabindex="-1">{creating ? (tab === 'Usuarios' ? 'Nuevo usuario' : tab === 'Roles' ? 'Nuevo rol' : 'Nuevo permiso') : selectedUser?.email ?? selectedRole?.name}</h2>
+            <button type="button" disabled={busy} onclick={closeEditor}>Cerrar</button>
+          </div>
+          {#if creating}
+            {#if tab === 'Usuarios'}
+              <label>Correo <input type="email" bind:value={name} required maxlength="254" /></label>
+              <label>Contraseña inicial <input type="password" bind:value={password} required minlength="8" maxlength="128" autocomplete="new-password" /></label>
+            {:else}
+              <label>Código <input bind:value={name} placeholder={tab === 'Roles' ? 'USER_SUPERVISOR' : 'VER_REPORTES'} pattern={codePattern} maxlength="59" required /></label>
+            {/if}
+          {/if}
+          {#if tab === 'Usuarios' || selectedRole}
+            <fieldset>
+              <legend>{tab === 'Usuarios' ? 'Roles' : 'Permisos'} · {assigned.length} asignados</legend>
+              <input type="search" aria-label="Filtrar asignaciones" placeholder="Filtrar opciones" bind:value={assignmentSearch} />
+              <div class="admin-options">
+                {#if tab === 'Usuarios'}
+                  {#each roleOptions as role (role.name)}
+                    <label><input type="checkbox" checked={assigned.includes(role.name)} onchange={(event) => toggleAssignment(role.name, event.currentTarget.checked)} disabled={role.name === admin && selectedUser?.roles.includes(admin)} /> {role.name}</label>
+                  {:else}<p>Sin coincidencias.</p>{/each}
+                {:else}
+                  {#each (selectedRole?.name === admin ? assigned.filter((code) => includes(code, assignmentSearch)) : permissionOptions) as code (code)}
+                    <label><input type="checkbox" checked={assigned.includes(code)} onchange={(event) => toggleAssignment(code, event.currentTarget.checked)} disabled={selectedRole?.name === admin} /> {code}</label>
+                  {:else}<p>Sin coincidencias.</p>{/each}
+                {/if}
+              </div>
+            </fieldset>
+          {/if}
+          {#if selectedUser}<label class="admin-check"><input type="checkbox" bind:checked={enabled} disabled={selectedUser.roles.includes(admin)} /> Cuenta activa</label>{/if}
+          {#if selectedRole?.name !== admin}<button class="admin-primary" disabled={busy || (tab === 'Usuarios' && !assigned.length)}>Guardar</button>{/if}
+        </form>
+      {/if}
+
+      {#if tab === 'Usuarios'}
+        <div class="admin-list">
+          {#each users.items as user (user.id)}
+            <div class="admin-row">
+              <span class="admin-avatar"><Icon nombre="usuario" size={20} /></span>
+              <div class="admin-row-name"><strong>{user.email}</strong><small>{user.roles.map((role) => role.replace(/^USER_/, '').toLowerCase().replaceAll('_', ' ')).join(' · ')}</small></div>
+              <span class="admin-pill" class:on={user.enabled}>{user.enabled ? 'Activo' : 'Inactivo'}</span>
+              <button disabled={busy} aria-label={'Gestionar cuenta de ' + user.email} onclick={() => editUser(user)}>Gestionar</button>
+            </div>
+          {:else}<p class="admin-empty">{applied ? 'No hay cuentas para ese correo.' : 'Todavía no hay cuentas.'}</p>{/each}
+        </div>
+        <div class="admin-pager">
+          <span>Página {users.page + 1} · {users.items.length} cuentas</span>
+          <div><button disabled={busy || !users.page} onclick={() => { closeEditor(); void perform(() => loadUsers(users.page - 1)); }}>Anterior</button>
+          <button disabled={busy || !users.hasNext} onclick={() => { closeEditor(); void perform(() => loadUsers(users.page + 1)); }}>Siguiente</button></div>
+        </div>
+      {:else}
+        <div class="admin-list admin-catalog">
+          {#if tab === 'Roles'}
+            {#each visibleRoles as role (role.name)}
+              <div class="admin-row">
+                <span class="admin-avatar"><Icon nombre="config" size={19} /></span>
+                <div class="admin-row-name"><strong>{role.name}</strong><small>{role.permissions.length} permisos · {role.builtIn ? 'Del sistema' : 'Personalizado'}</small></div>
+                <button disabled={busy} aria-label={'Ver permisos de ' + role.name} onclick={() => editRole(role)}>{role.name === admin ? 'Ver permisos' : 'Asignar permisos'}</button>
+              </div>
+            {:else}<p class="admin-empty">No hay roles con ese filtro.</p>{/each}
+          {:else}
+            {#each catalog as code (code)}
+              <div class="admin-row">
+                <span class="admin-avatar"><Icon nombre="check" size={18} /></span>
+                <strong class="admin-row-name">{code}</strong>
+                {#if code.startsWith('sidebar.')}<span class="admin-pill on">Navegación</span>{/if}
+              </div>
+            {:else}<p class="admin-empty">No hay permisos con ese filtro.</p>{/each}
+          {/if}
+        </div>
+      {/if}
+    </div>
   {/if}
 </section>
-
-<style>
-  section { min-width: 0; width: 100%; border: 1px solid var(--border-subtle); padding: clamp(12px, 3vw, 26px); background: var(--bg-sunken); border-radius: 16px; }
-  header, nav, form, li, .pager { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
-  header, .pager { justify-content: space-between; align-items: center; }
-  h1, p { margin: 0; }
-  h1 { color: var(--accent-mint); font-size: 1.85rem; }
-  nav { margin-block: 12px; }
-  form { border: 1px solid var(--border-subtle); border-radius: 9px; padding: 10px; }
-  label { display: grid; gap: 3px; }
-  .check { display: flex; align-items: center; gap: 5px; align-self: center; }
-  input, button { font-size: .95rem; border: 1px solid var(--border-subtle); min-height: 36px; border-radius: 6px; padding: 5px 8px; color: var(--text-main); background: var(--bg-main); }
-  input[type=checkbox] { min-height: 0; accent-color: var(--accent-mint); }
-  button { cursor: pointer; }
-  button:disabled { opacity: .55; cursor: default; }
-  .primary, nav button[aria-pressed=true] { background: var(--accent-mint); color: var(--bg-sunken); }
-  ul { display: grid; gap: 6px; list-style: none; padding: 0; margin-block: 12px; }
-  li { align-items: center; border-bottom: 1px solid var(--border-subtle); padding: 6px 0; }
-  li strong { margin-right: auto; overflow-wrap: anywhere; }
-  fieldset { border: 1px solid var(--border-subtle); }
-  .status { color: var(--highlight-yellow); margin-bottom: 8px; }
-</style>

@@ -17,6 +17,10 @@ class AdminController {
     @GetMapping("/users") ApiResponse users(@RequestParam(defaultValue = "0") int page) {
         return ok("Usuarios", admin.users(page));
     }
+    @GetMapping("/users/search") ApiResponse searchUsers(@RequestParam(defaultValue = "0") int page,
+                                                        @RequestParam(defaultValue = "") String email) {
+        return ok("Usuarios", admin.searchUsers(page, email));
+    }
     @PostMapping("/users") @ResponseStatus(HttpStatus.CREATED) ApiResponse createUser(@Valid @RequestBody NewUser input) {
         return created("Usuario creado", admin.createUser(input.email(), input.password(), input.roles()));
     }
