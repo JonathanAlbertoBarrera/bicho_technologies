@@ -17,7 +17,7 @@ interface AuthControls {
 export interface Profile {
   id: string;
   email: string;
-  role: string;
+  roles: string[];
   enabled: boolean;
   permissions: string[];
 }
@@ -71,5 +71,18 @@ export async function loadProfile(refresh = false): Promise<Profile | null> {
   } catch (error) {
     if (error instanceof AuthError && error.status === 401) return null;
     throw error;
+  }
+}
+
+let refreshing: Promise<void> | undefined;
+
+export async function sessionRequest<T>(path: string, method = 'GET', data?: object): Promise<T> {
+  try {
+    return await apiRequest<T>(path, method, data);
+  } catch (error) {
+    if (!(error instanceof AuthError) || error.status !== 401) throw error;
+    refreshing ??= authPost('refresh').finally(() => { refreshing = undefined; });
+    await refreshing;
+    return apiRequest<T>(path, method, data);
   }
 }

@@ -82,8 +82,8 @@ class Sessions {
         var account = accounts.findById(subject).filter(a -> a.enabled)
                 .orElseThrow(() -> new InvalidBearerTokenException("Sesión inválida"));
         var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
-        authorities.add(new SimpleGrantedAuthority(account.role.code()));
-        account.role.grants().forEach(p -> authorities.add(new SimpleGrantedAuthority("PERM_" + p.code())));
+        account.roleCodes().forEach(role -> authorities.add(new SimpleGrantedAuthority(role)));
+        account.permissionCodes().forEach(code -> authorities.add(new SimpleGrantedAuthority("PERM_" + code)));
         return new JwtAuthenticationToken(jwt, authorities);
     }
 

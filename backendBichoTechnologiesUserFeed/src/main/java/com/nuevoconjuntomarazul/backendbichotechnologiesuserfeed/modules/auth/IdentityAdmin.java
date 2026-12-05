@@ -4,6 +4,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -34,22 +36,34 @@ class IdentityAdmin {
 
     @Transactional(readOnly = true)
     public List<Accounts.Profile> users(int page) {
-        return accounts.findAll(org.springframework.data.domain.PageRequest.of(Math.max(0, page), 50,
-                org.springframework.data.domain.Sort.by("email"))).stream().map(Accounts::profileOf).toList();
+        return searchUsers(page, "").items();
     }
 
-    public Accounts.Profile createUser(String email, String password, String role) {
+    @Transactional(readOnly = true)
+    public UserPage searchUsers(int page, String email) {
+        var results = accounts.findByEmailContainingIgnoreCase(email.strip(),
+                PageRequest.of(Math.max(0, page), 50, Sort.by("email")));
+        return new UserPage(results.stream().map(Accounts::profileOf).toList(), results.getNumber(), results.hasNext());
+    }
+
+    record UserPage(List<Accounts.Profile> items, int page, boolean hasNext) {}
+
+    public Accounts.Profile createUser(String email, String password, Set<String> roleCodes) {
         PasswordRules.require(password);
-        var assigned = role(role);
+        var assigned = resolveRoles(roleCodes);
         var hash = limits.passwordWork(() -> passwords.encode(password));
-        return Accounts.profileOf(accounts.saveAndFlush(new Account(Accounts.normalize(email), hash, null, assigned)));
+        var account = new Account(Accounts.normalize(email), hash, null, assigned.getFirst());
+        account.roles.addAll(assigned);
+        return Accounts.profileOf(accounts.saveAndFlush(account));
     }
 
-    public Accounts.Profile updateUser(UUID id, String role, boolean enabled) {
+    public Accounts.Profile updateUser(UUID id, Set<String> roleCodes, boolean enabled) {
         var account = accounts.lockById(id).orElseThrow(IdentityAdmin::notFound);
-        if (Accounts.ADMIN.equals(account.role.code()) && (!enabled || !Accounts.ADMIN.equals(role)))
+        if (account.hasRole(Accounts.ADMIN) && (!enabled || !roleCodes.contains(Accounts.ADMIN)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Las cuentas administrativas quedan protegidas.");
-        account.role = role(role);
+        var assigned = resolveRoles(roleCodes);
+        account.roles.clear();
+        account.roles.addAll(assigned);
         account.enabled = enabled;
         if (!enabled) sessions.revokeAll(id);
         return Accounts.profileOf(account);
@@ -81,20 +95,15 @@ class IdentityAdmin {
         return view(role);
     }
 
-    public void deleteRole(String code) {
-        if (BUILT_INS.contains(code) || accounts.existsByRoleName(code))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "El rol es base o está asignado.");
-        roles.delete(role(code));
-    }
-
     public String createPermission(String code) {
         if (permissions.existsById(code)) throw new ResponseStatusException(HttpStatus.CONFLICT, "El permiso ya existe.");
         return permissions.save(new Permission(code)).code();
     }
 
-    public void deletePermission(String code) {
-        if (Accounts.MANAGE.equals(code)) throw new ResponseStatusException(HttpStatus.CONFLICT, "El permiso es base.");
-        permissions.delete(permissions.findById(code).orElseThrow(IdentityAdmin::notFound));
+    private List<Role> resolveRoles(Set<String> codes) {
+        var assigned = roles.findAllById(codes);
+        if (assigned.size() != codes.size()) throw notFound();
+        return assigned;
     }
 
     private Role role(String code) { return roles.findById(code).orElseThrow(IdentityAdmin::notFound); }

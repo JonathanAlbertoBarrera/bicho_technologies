@@ -4,10 +4,13 @@ import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 interface AccountRepository extends JpaRepository<Account, UUID> {
+    Slice<Account> findByEmailContainingIgnoreCase(String email, Pageable pageable);
     boolean existsByEmail(String email);
     Optional<Account> findByGoogleSubject(String subject);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -16,7 +19,6 @@ interface AccountRepository extends JpaRepository<Account, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.id = :id")
     Optional<Account> lockById(@Param("id") UUID id);
-    boolean existsByRoleName(String role);
 }
 interface RoleRepository extends JpaRepository<Role, String> {}
 interface PermissionRepository extends JpaRepository<Permission, String> {}

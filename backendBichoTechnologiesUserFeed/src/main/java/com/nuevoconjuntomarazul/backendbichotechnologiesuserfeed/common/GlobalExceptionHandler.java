@@ -28,6 +28,11 @@ class GlobalExceptionHandler {
         return failure(HttpStatus.CONFLICT, "El registro ya existe o está en uso.");
     }
 
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    ResponseEntity<ApiResponse> concurrentUpdate() {
+        return failure(HttpStatus.CONFLICT, "El registro cambió durante la operación. Vuelve a consultarlo.");
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse> unexpected(Exception e) {
         if (e instanceof org.springframework.web.ErrorResponse expected) {
