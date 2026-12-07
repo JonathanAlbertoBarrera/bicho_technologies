@@ -23,8 +23,9 @@ class EmpresaController {
 
     @GetMapping
     ApiResponse list(@RequestParam(defaultValue = "0") @Min(0) int page,
-                     @RequestParam(required = false) Boolean activa) {
-        return ApiResponse.success(HttpStatus.OK, "Empresas", empresas.list(page, activa));
+                     @RequestParam(required = false) Boolean activa,
+                     @RequestParam(defaultValue = "") @Size(max = 160) String nombre) {
+        return ApiResponse.success(HttpStatus.OK, "Empresas", empresas.list(page, activa, nombre));
     }
 
     @GetMapping("/{id}")
@@ -59,11 +60,15 @@ class Empresas {
 
     Empresas(EmpresaRepository repository) { this.repository = repository; }
 
-    public EmpresaPage list(int page, Boolean activa) {
-        var pageable = PageRequest.of(page, 25, Sort.by("nombre", "id"));
-        var result = activa == null ? repository.findAll(pageable) : repository.findByActiva(activa, pageable);
+    public EmpresaPage list(int page, Boolean activa, String nombre) {
+        var pageable = PageRequest.of(page, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var term = nombre.strip();
+        var result = term.isEmpty()
+                ? (activa == null ? repository.findAll(pageable) : repository.findByActiva(activa, pageable))
+                : (activa == null ? repository.findByNombreContainingIgnoreCase(term, pageable)
+                        : repository.findByActivaAndNombreContainingIgnoreCase(activa, term, pageable));
         return new EmpresaPage(result.stream().map(empresa -> new EmpresaSummary(
-                empresa.id, empresa.nombre, empresa.activa)).toList(), result.getNumber(), result.hasNext());
+                empresa.id, empresa.nombre, empresa.activa)).toList(), result.getNumber(), result.hasNext(), result.getTotalPages());
     }
 
     public EmpresaView detail(UUID id) { return view(find(id)); }
@@ -100,5 +105,5 @@ class Empresas {
 
     record EmpresaView(UUID id, String nombre, boolean activa, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
     record EmpresaSummary(UUID id, String nombre, boolean activa) {}
-    record EmpresaPage(List<EmpresaSummary> items, int page, boolean hasNext) {}
+    record EmpresaPage(List<EmpresaSummary> items, int page, boolean hasNext, int totalPages) {}
 }

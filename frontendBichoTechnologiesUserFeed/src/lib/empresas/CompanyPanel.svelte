@@ -1,6 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { AuthError, sessionRequest } from '../auth/client';
+  import DirectoryTable from '../common/components/DirectoryTable.svelte';
+  import PageNavigation from '../common/components/PageNavigation.svelte';
+  import WorkspaceSearch from '../auth/WorkspaceSearch.svelte';
+  import mascot from '../../assets/bichoTecMascota.webp';
+  import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import WorkspaceIcon from '../auth/WorkspaceIcon.svelte';
   import Icon from '../common/components/Icono.svelte';
   import Spinner from '../common/components/BichoSpinner.svelte';
@@ -9,7 +14,7 @@
   let { grants }: { grants: string[] } = $props();
   interface Summary { id: string; nombre: string; activa: boolean }
   interface Empresa extends Summary { createdAt: string; updatedAt: string }
-  interface Page { items: Summary[]; page: number; hasNext: boolean }
+  interface Page { items: Summary[]; page: number; hasNext: boolean; totalPages: number }
   type Panel = 'create' | 'edit' | 'detail';
   const base = '/api/empresas';
   const listar = $derived(grants.includes('EMPRESA_LISTAR'));
@@ -18,11 +23,21 @@
   const editar = $derived(grants.includes('EMPRESA_EDITAR'));
   const cambiar = $derived(grants.includes('EMPRESA_CAMBIAR_ESTATUS'));
   const filters = [{ value: '', name: 'Todas' }, { value: 'true', name: 'Activas' }, { value: 'false', name: 'Inactivas' }];
-  let listing = $state<Page>({ items: [], page: 0, hasNext: false });
+  let listing = $state<Page>({ items: [], page: 0, hasNext: false, totalPages: 0 });
   let filter = $state('');
+  let draft = $state('');
+  let query = $state('');
   let loaded = $state(false);
   let busy = $state(false);
   let saving = $state(false);
+  let editConfirmation = $state<{ id: string; before: string; after: string }>();
+  let receipt = $state<{ title: string; name: string }>();
+
+  $effect(() => {
+    if (!receipt) return;
+    const timeout = setTimeout(() => { receipt = undefined; }, 5000);
+    return () => clearTimeout(timeout);
+  });
   let updating = $state('');
   let feedback = $state<{ text: string; error: boolean }>();
   let panel = $state<Panel>();
@@ -41,19 +56,21 @@
     return error instanceof AuthError ? error.message : 'No se pudo conectar con la API.';
   }
 
-  async function load(page = listing.page, nextFilter = filter) {
+  async function load(page = listing.page, nextFilter = filter, nextQuery = query) {
     if (!listar) return;
     busy = true;
     try {
       const params = new URLSearchParams({ page: String(page) });
+      if (nextQuery) params.set('nombre', nextQuery);
       if (nextFilter) params.set('activa', nextFilter);
       const result = await sessionRequest<Page>(base + '?' + params);
       if (page > 0 && !result.items.length) {
-        await load(page - 1, nextFilter);
+        await load(Math.min(page - 1, Math.max(0, result.totalPages - 1)), nextFilter, nextQuery);
         return;
       }
       listing = result;
       filter = nextFilter;
+      query = nextQuery;
       loaded = true;
     } catch (error) {
       feedback = { text: failure(error), error: true };
@@ -64,7 +81,7 @@
 
   const compact = matchMedia('(width < 1050px)');
   function syncDrawer() {
-    if (!panel) return;
+    if (panel !== 'edit') return;
     if (drawer.open) drawer.close();
     if (compact.matches) drawer.showModal();
     else drawer.show();
@@ -84,9 +101,12 @@
     panelError = '';
     detailLoading = Boolean(source && consultar);
     panel = mode;
-    if (!drawer.open) syncDrawer();
-    await tick();
-    drawer.querySelector<HTMLElement>(mode === 'detail' ? 'h2' : 'input')?.focus();
+    if (mode === 'create') { drawer.close(); return; }
+    if (mode === 'edit') {
+      if (!drawer.open) syncDrawer();
+      await tick();
+      drawer.querySelector<HTMLInputElement>('input')?.focus();
+    }
     if (!source || !consultar) return;
     try {
       const result = await sessionRequest<Empresa>(base + '/' + source.id);
@@ -109,21 +129,39 @@
     openButton?.focus();
   }
 
-  async function save(event: SubmitEvent) {
+  function save(event: SubmitEvent) {
     event.preventDefault();
-    if (saving || busy || updating || !name.trim() || !panel || panel === 'detail') return;
+    const nextName = name.trim();
+    if (saving || busy || updating || !nextName) return;
+    if (panel === 'create') void persist(nextName);
+    else if (panel === 'edit' && company && nextName !== company.nombre) {
+      panelError = '';
+      editConfirmation = { id: company.id, before: company.nombre, after: nextName };
+    }
+  }
+
+  async function confirmEdit() {
+    if (!editConfirmation) return;
+    const { id, after } = editConfirmation;
+    await persist(after, id);
+  }
+
+  async function persist(nextName: string, id?: string) {
+    if (saving) return;
     saving = true;
     panelError = '';
     feedback = undefined;
-    const creating = panel === 'create';
     try {
-      const record = await sessionRequest<Empresa>(creating ? base : base + '/' + company?.id, creating ? 'POST' : 'PUT', { nombre: name.trim() });
+      const record = await sessionRequest<Empresa>(id ? base + '/' + id : base, id ? 'PUT' : 'POST', { nombre: nextName });
       listing.items = listing.items.map((item) => item.id === record.id ? record : item);
       saving = false;
+      editConfirmation = undefined;
       closePanel();
-      feedback = { text: creating ? 'Empresa registrada.' : 'Cambios guardados.', error: false };
-      await load(creating ? 0 : listing.page);
+      await tick();
+      receipt = { title: id ? 'Cambios guardados' : 'Empresa registrada', name: record.nombre };
+      await load(id ? listing.page : 0);
     } catch (error) {
+      editConfirmation = undefined;
       panelError = failure(error);
     } finally {
       saving = false;
@@ -157,7 +195,7 @@
         detailLoading = false;
         company = record;
       }
-      feedback = { text: record.nombre + (record.activa ? ' quedó activa.' : ' quedó inactiva.'), error: false };
+      receipt = { title: record.activa ? 'Empresa activada' : 'Empresa desactivada', name: record.nombre };
       if (filter) await load();
     } catch (error) {
       feedback = { text: failure(error), error: true };
@@ -178,16 +216,17 @@
 }} />
 
 <section class="companies" aria-labelledby="company-title">
-  <header class="company-heading">
-    <h1 id="company-title">Empresas</h1>
+  <header class="workspace-heading company-heading">
+    <div><h1 id="company-title">Empresas</h1><p>Directorio de negocios registrados.</p></div>
     {#if crear}<button class="admin-primary" disabled={saving || !!updating} onclick={() => openPanel('create')}><Icon nombre="agregar" size={19} animado={false} /> Nueva empresa</button>{/if}
   </header>
   {#if feedback}<p class="admin-feedback" class:failed={feedback.error} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>{/if}
 
-  <div class="company-layout" class:with-panel={panel}>
+  <div class="company-layout" class:with-panel={panel === 'edit'}>
     <div class="company-directory" aria-busy={busy}>
       {#if listar}
         <div class="company-controls">
+        <WorkspaceSearch bind:value={draft} label="Buscar empresa por nombre" maxLength={160} busy={busy || saving || !!updating} onsearch={(term) => { feedback = undefined; void load(0, filter, term); }} />
         <div class="company-filters" role="group" aria-label="Filtrar por estado">
           {#each filters as option (option.value)}
             <button aria-pressed={filter === option.value} disabled={busy || saving || !!updating} onclick={() => { feedback = undefined; void load(0, option.value); }}>{option.name}</button>
@@ -197,12 +236,9 @@
         {#if !loaded && busy}<div class="company-empty"><Spinner size={54} mensaje="Cargando empresas…" /></div>
         {:else if !loaded}<div class="company-empty"><button onclick={() => load(0)}>Volver a intentar</button></div>
         {:else if listing.items.length}
-          <div class="company-records">
-            <table aria-label="Directorio de empresas">
-              <thead><tr><th scope="col">Empresa</th><th scope="col">Acciones</th><th scope="col">Estado</th></tr></thead>
-              <tbody>
-                {#each listing.items as row (row.id)}
-                  <tr class:current={company?.id === row.id && panel}>
+          <DirectoryTable label="Directorio de empresas" rows={listing.items} key={(row) => row.id} selected={panel === 'edit' ? company?.id : undefined}
+            columns={[{ label: 'Empresa' }, { label: 'Acciones', size: 'action' }, { label: 'Estado', size: 'state' }]}>
+            {#snippet cells(row)}
                     <th scope="row"><div class="company-name"><span class="company-monogram" class:inactive={!row.activa} aria-hidden="true">{initials(row.nombre)}</span><strong>{row.nombre}</strong></div></th>
                     <td><div class="company-actions">
                     {#if editar}
@@ -218,27 +254,18 @@
                     {:else}<span class="company-status-dot"></span>{/if}
                     <span>{updating === row.id ? 'Guardando…' : row.activa ? 'Activa' : 'Inactiva'}</span>
                   </div></td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <footer class="company-pagination">
-            <span>Página {listing.page + 1} · {listing.items.length} {listing.items.length === 1 ? 'empresa' : 'empresas'}</span>
-            {#if listing.page || listing.hasNext}
-              <div><button disabled={busy || saving || !listing.page || !!updating} onclick={() => load(listing.page - 1)}>Anterior</button>
-              <button disabled={busy || saving || !listing.hasNext || !!updating} onclick={() => load(listing.page + 1)}>Siguiente</button></div>
-            {/if}
-          </footer>
+            {/snippet}
+          </DirectoryTable>
         {:else}
           <div class="company-empty">
             <span class="company-empty-art"><WorkspaceIcon name="companies" size={48} /></span>
-            <h2>{filter ? 'Sin empresas con ese estado' : 'Tu directorio empieza aquí'}</h2>
-            {#if filter}<button onclick={() => load(0, '')}>Ver todas</button>
+            <h2>{filter || query ? 'No encontramos empresas' : 'Tu directorio empieza aquí'}</h2>
+            {#if filter || query}<button disabled={busy} onclick={() => { draft = ''; void load(0, '', ''); }}>Limpiar búsqueda y filtros</button>
             {:else if crear}<button onclick={() => openPanel('create')}>Registrar la primera empresa</button>
             {:else}<p>Aún no hay empresas registradas.</p>{/if}
           </div>
         {/if}
+        <PageNavigation page={listing.page} totalPages={listing.totalPages} busy={busy || saving || !!updating || !loaded} onpage={(page) => void load(page)} />
       {:else}
         <div class="company-empty"><p>Tu rol no tiene acceso al directorio de empresas.</p></div>
       {/if}
@@ -247,7 +274,7 @@
     <dialog class="company-panel" aria-labelledby="company-panel-title" bind:this={drawer}
       oncancel={(event) => { event.preventDefault(); closePanel(); }}
       onclick={(event) => { if (event.target === drawer) closePanel(); }}>
-      {#if panel}
+      {#if panel === 'edit'}
         <div class="company-panel-body">
           <header>
             <span>{panelTitle}</span>
@@ -259,14 +286,12 @@
             {#if company}<span class="admin-pill" class:on={company.activa}>{company.activa ? 'Activa' : 'Inactiva'}</span>{/if}
           </div>
           {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>{/if}
-          {#if panel !== 'detail'}
-            <form onsubmit={save}>
+          <form onsubmit={save}>
               <label for="company-name">Nombre de la empresa</label>
               <input id="company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
               <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
-              <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || name.trim() === company?.nombre}>{saving ? 'Guardando…' : panel === 'create' ? 'Registrar empresa' : 'Guardar cambios'}</button></footer>
-            </form>
-          {/if}
+              <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || name.trim() === company?.nombre}>{saving ? 'Guardando…' : 'Guardar cambios'}</button></footer>
+          </form>
           {#if detailLoading}<Spinner size={29} mensaje="Cargando detalles…" />
           {:else if consultar && company && 'createdAt' in company}
             <dl><div><dt>Registrada</dt><dd>{date.format(new Date(company.createdAt))}</dd></div>
@@ -290,3 +315,53 @@
     {/if}
   </dialog>
 </section>
+
+<WorkspaceModal open={panel === 'create'} title="Nueva empresa" busy={saving} onclose={closePanel}>
+  <form class="workspace-modal-form" onsubmit={save}>
+    {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>{/if}
+    <label for="new-company-name">Nombre de la empresa</label>
+    <input id="new-company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
+    <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
+    <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim()}>{saving ? 'Guardando…' : 'Registrar empresa'}</button></footer>
+  </form>
+</WorkspaceModal>
+
+<WorkspaceModal open={panel === 'detail'} title={company?.nombre ?? 'Detalles de empresa'} onclose={closePanel}>
+  <div class="company-detail-modal">
+    {#if company}<span class="admin-pill" class:on={company.activa}>{company.activa ? 'Activa' : 'Inactiva'}</span>{/if}
+    {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>
+    {:else if detailLoading}<Spinner size={29} mensaje="Cargando detalles…" />
+    {:else if consultar && company && 'createdAt' in company}
+      <dl><div><dt>Registrada</dt><dd>{date.format(new Date(company.createdAt))}</dd></div>
+      <div><dt>Última actualización</dt><dd>{date.format(new Date(company.updatedAt))}</dd></div></dl>
+    {/if}
+  </div>
+</WorkspaceModal>
+
+<WorkspaceModal open={!!editConfirmation} title="Confirmar modificación" busy={saving} onclose={() => editConfirmation = undefined}>
+  {#if editConfirmation}
+    <div class="workspace-modal-form">
+      <dl class="company-change">
+        <div><dt>Nombre actual</dt><dd>{editConfirmation.before}</dd></div>
+        <div class="company-change-next"><dt>Nombre nuevo</dt><dd>{editConfirmation.after}</dd></div>
+      </dl>
+      <footer><button type="button" disabled={saving} onclick={() => editConfirmation = undefined}>Cancelar</button>
+      <button type="button" class="admin-primary" disabled={saving} onclick={confirmEdit}>{saving ? 'Guardando…' : 'Confirmar cambios'}</button></footer>
+    </div>
+  {/if}
+</WorkspaceModal>
+
+<div class="company-receipt-anchor">
+  <div role="status" aria-atomic="true">
+    {#if receipt}
+      <div class="company-receipt">
+        <div class="company-receipt-art" aria-hidden="true">
+          <img src={mascot} width="42" height="42" alt="" />
+          <svg class="company-receipt-check" viewBox="0 0 24 24" width="21" height="21" fill="none"><path d="m6 12 4 4 8-8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="company-receipt-message"><strong>{receipt.title}</strong><span>{receipt.name}</span></div>
+        <button type="button" aria-label="Cerrar aviso" onclick={() => receipt = undefined}><WorkspaceIcon name="close" size={17} /></button>
+      </div>
+    {/if}
+  </div>
+</div>

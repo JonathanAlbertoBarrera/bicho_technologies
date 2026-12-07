@@ -43,10 +43,10 @@ class IdentityAdmin {
     public UserPage searchUsers(int page, String email) {
         var results = accounts.findByEmailContainingIgnoreCase(email.strip(),
                 PageRequest.of(Math.max(0, page), 50, Sort.by("email")));
-        return new UserPage(results.stream().map(Accounts::profileOf).toList(), results.getNumber(), results.hasNext());
+        return new UserPage(results.stream().map(Accounts::profileOf).toList(), results.getNumber(), results.hasNext(), results.getTotalPages());
     }
 
-    record UserPage(List<Accounts.Profile> items, int page, boolean hasNext) {}
+    record UserPage(List<Accounts.Profile> items, int page, boolean hasNext, int totalPages) {}
 
     public Accounts.Profile createUser(String email, String password, Set<String> roleCodes) {
         PasswordRules.require(password);

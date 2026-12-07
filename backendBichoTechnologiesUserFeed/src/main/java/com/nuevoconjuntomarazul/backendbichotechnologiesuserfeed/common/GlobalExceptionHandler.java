@@ -24,7 +24,13 @@ class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<ApiResponse> conflict() {
+    ResponseEntity<ApiResponse> conflict(DataIntegrityViolationException error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "empresa_nombre_unico_idx".equals(violation.getConstraintName())) {
+                return failure(HttpStatus.CONFLICT, "Ya existe una empresa con ese nombre.");
+            }
+        }
         return failure(HttpStatus.CONFLICT, "El registro ya existe o está en uso.");
     }
 

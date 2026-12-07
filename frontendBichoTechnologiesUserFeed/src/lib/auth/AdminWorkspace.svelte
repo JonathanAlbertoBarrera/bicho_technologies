@@ -45,6 +45,7 @@
 
 {#snippet navigation()}
   <nav aria-label="Módulos administrativos">
+    <strong class="admin-nav-label">Módulos</strong>
     {#if companies}
       <button aria-current={active === 'companies' ? 'page' : undefined} onclick={() => navigate('companies')} aria-label="Empresas" title="Empresas"><WorkspaceIcon name="companies" /> <span>Empresas</span></button>
     {/if}
@@ -53,13 +54,19 @@
     {/if}
   </nav>
   <div class="admin-account">
-    <span title={profile.email}>{profile.email}</span>
+    <span class="admin-account-avatar" aria-hidden="true">{profile.email.slice(0, 2).toUpperCase()}</span>
+    <span class="admin-account-email" title={profile.email}>{profile.email}</span>
     <button disabled={pending} onclick={logout} aria-label="Cerrar sesión" title="Cerrar sesión"><WorkspaceIcon name="exit" size={18} /> <span>Cerrar sesión</span></button>
   </div>
 {/snippet}
 
 <div class="admin-shell" class:sidebar-collapsed={collapsed}>
-  <aside class="admin-sidebar" id="desktop-sidebar">{@render brand()}{@render navigation()}</aside>
+  <aside class="admin-sidebar" id="desktop-sidebar">
+    <div class="admin-sidebar-heading">{@render brand()}
+      <button class="admin-sidebar-toggle admin-icon-button" title={collapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'} aria-label={collapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'} aria-expanded={!collapsed} aria-controls="desktop-sidebar" onclick={() => collapsed = !collapsed}><WorkspaceIcon name="sidebar" /></button>
+    </div>
+    {@render navigation()}
+  </aside>
   <dialog class="admin-drawer" id="admin-drawer" aria-label="Menú administrativo" bind:this={drawer} onclick={(event) => { if (event.target === drawer) drawer.close(); }}>
     <div class="admin-drawer-body">
       <div class="admin-drawer-top">
@@ -72,7 +79,6 @@
   <div class="admin-stage">
     <header class="admin-topbar">
       <button class="admin-menu admin-icon-button" aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="admin-drawer" onclick={() => drawer.showModal()}><WorkspaceIcon name="menu" /></button>
-      <button class="admin-sidebar-toggle admin-icon-button" title={collapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'} aria-label={collapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'} aria-expanded={!collapsed} aria-controls="desktop-sidebar" onclick={() => collapsed = !collapsed}><WorkspaceIcon name="sidebar" /></button>
       <span class="admin-location">{active === 'companies' ? 'Empresas' : 'Gestión de permisos'}</span>
       <ThemePicker {theme} onchange={setTheme} />
     </header>
