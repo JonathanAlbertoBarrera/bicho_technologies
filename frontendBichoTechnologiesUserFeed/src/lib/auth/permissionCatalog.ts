@@ -3,15 +3,17 @@ const groups = [
   { name: 'Gestión de permisos', match: /^(GESTIONAR_IDENTIDAD$|(?:IDENTIDAD|PERMISOS?|ROLES?|USUARIOS?)_)/ },
   { name: 'Navegación', match: /^SIDEBAR[._]/ },
   { name: 'Estudios de mercado', match: /^(?:ESTUDIOS?|INVESTIGACIONES?|INVESTIGACION)_/ },
-  { name: 'Productos', match: /^PRODUCTOS?_/ },
-  { name: 'Servicios', match: /^SERVICIOS?_/ },
+  { name: 'Productos y servicios', match: /^(CATALOGO|PRODUCTOS?|SERVICIOS?)_/ },
   { name: 'Encuestas', match: /^ENCUESTAS?_/ },
 ];
 
 const labels: Record<string, string> = {
   GESTIONAR_IDENTIDAD: 'Administrar usuarios, roles y permisos',
-  'sidebar.empresa': 'Mostrar Empresas en el menú',
+  'sidebar.empresa': 'Mostrar Empresas y sucursales en el menú',
   'sidebar.gestionpermisos': 'Mostrar Gestión de permisos en el menú',
+  'sidebar.catalogo': 'Mostrar Productos y servicios en el menú',
+  CATALOGO_GESTIONAR: 'Gestionar el catálogo y las asignaciones de todas las empresas',
+  CATALOGO_EMPRESA: 'Consultar el catálogo y gestionar las asignaciones de la empresa vinculada',
   EMPRESA_LISTAR: 'Ver el directorio de empresas',
   EMPRESA_CONSULTAR: 'Consultar fichas de empresa',
   EMPRESA_CREAR: 'Registrar empresas',

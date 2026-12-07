@@ -5,6 +5,7 @@
   import PageNavigation from '../common/components/PageNavigation.svelte';
   import WorkspaceSearch from '../auth/WorkspaceSearch.svelte';
   import mascot from '../../assets/bichoTecMascota.webp';
+  import SucursalesPanel from './SucursalesPanel.svelte';
   import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import WorkspaceIcon from '../auth/WorkspaceIcon.svelte';
   import Icon from '../common/components/Icono.svelte';
@@ -41,12 +42,14 @@
   let updating = $state('');
   let feedback = $state<{ text: string; error: boolean }>();
   let panel = $state<Panel>();
+  let branchCompany = $state<Summary>();
   let company = $state<Summary | Empresa>();
   let name = $state('');
+  let firstBranch = $state({ nombre: '', pais: '', estado: '', direccion: '' });
   let panelError = $state('');
   let detailLoading = $state(false);
-  let drawer: HTMLDialogElement;
-  let confirmation: HTMLDialogElement;
+  let drawer = $state<HTMLDialogElement>();
+  let confirmation = $state<HTMLDialogElement>();
   let pendingStatus = $state<Summary>();
   let openButton: HTMLElement | null;
   let version = 0;
@@ -81,8 +84,8 @@
 
   const compact = matchMedia('(width < 1050px)');
   function syncDrawer() {
-    if (panel !== 'edit') return;
-    if (drawer.open) drawer.close();
+    if (panel !== 'edit' || !drawer) return;
+    if (drawer.open) drawer?.close();
     if (compact.matches) drawer.showModal();
     else drawer.show();
   }
@@ -101,11 +104,11 @@
     panelError = '';
     detailLoading = Boolean(source && consultar);
     panel = mode;
-    if (mode === 'create') { drawer.close(); return; }
+    if (mode === 'create') { firstBranch = { nombre: '', pais: '', estado: '', direccion: '' }; drawer?.close(); return; }
     if (mode === 'edit') {
-      if (!drawer.open) syncDrawer();
+      if (!drawer?.open) syncDrawer();
       await tick();
-      drawer.querySelector<HTMLInputElement>('input')?.focus();
+      drawer?.querySelector<HTMLInputElement>('input')?.focus();
     }
     if (!source || !consultar) return;
     try {
@@ -125,7 +128,7 @@
     if (saving) return;
     ++version;
     panel = undefined;
-    drawer.close();
+    drawer?.close();
     openButton?.focus();
   }
 
@@ -152,13 +155,13 @@
     panelError = '';
     feedback = undefined;
     try {
-      const record = await sessionRequest<Empresa>(id ? base + '/' + id : base, id ? 'PUT' : 'POST', { nombre: nextName });
+      const record = await sessionRequest<Empresa>(id ? base + '/' + id : base + '/alta', id ? 'PUT' : 'POST', id ? { nombre: nextName } : { nombre: nextName, sucursal: firstBranch });
       listing.items = listing.items.map((item) => item.id === record.id ? record : item);
       saving = false;
       editConfirmation = undefined;
       closePanel();
       await tick();
-      receipt = { title: id ? 'Cambios guardados' : 'Empresa registrada', name: record.nombre };
+      receipt = { title: id ? 'Cambios guardados' : 'Empresa y sucursal registradas', name: record.nombre };
       await load(id ? listing.page : 0);
     } catch (error) {
       editConfirmation = undefined;
@@ -171,7 +174,7 @@
   async function confirmStatus() {
     const row = pendingStatus;
     if (!row) return;
-    confirmation.close();
+    confirmation?.close();
     pendingStatus = undefined;
     await toggleStatus(row);
   }
@@ -179,8 +182,8 @@
   async function requestStatus(row: Summary) {
     pendingStatus = row;
     await tick();
-    confirmation.showModal();
-    confirmation.querySelector('button')?.focus();
+    confirmation?.showModal();
+    confirmation?.querySelector('button')?.focus();
   }
 
   async function toggleStatus(row: Summary) {
@@ -215,9 +218,12 @@
   if (event.key === 'Escape' && drawer?.open && !compact.matches && !confirmation?.open) closePanel();
 }} />
 
+{#if branchCompany}
+  <SucursalesPanel empresaId={branchCompany.id} nombre={branchCompany.nombre} {editar} {cambiar} back={() => branchCompany = undefined} />
+{:else}
 <section class="companies" aria-labelledby="company-title">
   <header class="workspace-heading company-heading">
-    <div><h1 id="company-title">Empresas</h1><p>Directorio de negocios registrados.</p></div>
+    <div><h1 id="company-title">Empresas y sucursales</h1><p>Directorio de negocios registrados.</p></div>
     {#if crear}<button class="admin-primary" disabled={saving || !!updating} onclick={() => openPanel('create')}><Icon nombre="agregar" size={19} animado={false} /> Nueva empresa</button>{/if}
   </header>
   {#if feedback}<p class="admin-feedback" class:failed={feedback.error} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>{/if}
@@ -237,7 +243,7 @@
         {:else if !loaded}<div class="company-empty"><button onclick={() => load(0)}>Volver a intentar</button></div>
         {:else if listing.items.length}
           <DirectoryTable label="Directorio de empresas" rows={listing.items} key={(row) => row.id} selected={panel === 'edit' ? company?.id : undefined}
-            columns={[{ label: 'Empresa' }, { label: 'Acciones', size: 'action' }, { label: 'Estado', size: 'state' }]}>
+            columns={[{ label: 'Empresa' }, { label: 'Acciones', size: 'wide-action' }, { label: 'Estado', size: 'state' }]}>
             {#snippet cells(row)}
                     <th scope="row"><div class="company-name"><span class="company-monogram" class:inactive={!row.activa} aria-hidden="true">{initials(row.nombre)}</span><strong>{row.nombre}</strong></div></th>
                     <td><div class="company-actions">
@@ -246,6 +252,7 @@
                     {:else if consultar}
                       <button aria-label={'Ver detalles de ' + row.nombre} disabled={saving} onclick={() => openPanel('detail', row)}><span>Ver detalles</span> <Icon nombre="flechaDerecha" size={17} animado={false} /></button>
                     {/if}
+                    <button type="button" disabled={busy || saving || !!updating} aria-label={'Sucursales de ' + row.nombre} onclick={() => { closePanel(); branchCompany = row; }}><WorkspaceIcon name="companies" size={17} /><span>Sucursales</span></button>
                   </div></td>
                     <td><div class="company-status" class:active={row.activa}>
                     {#if cambiar}
@@ -287,8 +294,16 @@
           </div>
           {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>{/if}
           <form onsubmit={save}>
-              <label for="company-name">Nombre de la empresa</label>
+              <label for="company-name">Nombre de la empresa <span class="required-mark" aria-hidden="true">*</span></label>
               <input id="company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
+    <fieldset class="first-branch"><legend>Primera sucursal</legend>
+      <label>Nombre de la sucursal (opcional)<input bind:value={firstBranch.nombre} maxlength="160" placeholder={name.trim() ? name.trim() + ' - sucursal 1' : 'Se usa el nombre de la empresa'} disabled={saving} /></label>
+      <div class="first-branch-location">
+        <label><span>País <span class="required-mark" aria-hidden="true">*</span></span><input bind:value={firstBranch.pais} maxlength="80" required disabled={saving} /></label>
+        <label><span>Estado o provincia <span class="required-mark" aria-hidden="true">*</span></span><input bind:value={firstBranch.estado} maxlength="100" required disabled={saving} /></label>
+      </div>
+      <label>Dirección (opcional)<input bind:value={firstBranch.direccion} maxlength="250" disabled={saving} /></label>
+    </fieldset>
               <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
               <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || name.trim() === company?.nombre}>{saving ? 'Guardando…' : 'Guardar cambios'}</button></footer>
           </form>
@@ -301,25 +316,26 @@
       {/if}
     </dialog>
   </div>
-  <dialog class="company-confirm" aria-labelledby="company-confirm-title" aria-describedby="company-confirm-copy" bind:this={confirmation} onclose={() => { if (!confirmation.open) pendingStatus = undefined; }}>
+  <dialog class="company-confirm" aria-labelledby="company-confirm-title" aria-describedby="company-confirm-copy" bind:this={confirmation} onclose={() => { if (!confirmation?.open) pendingStatus = undefined; }}>
     {#if pendingStatus}
       <div class="company-confirm-body">
         <span class="company-confirm-icon"><WorkspaceIcon name="companies" size={25} /></span>
         <h2 id="company-confirm-title">{pendingStatus.activa ? 'Desactivar empresa' : 'Activar empresa'}</h2>
         <p id="company-confirm-copy"><strong>{pendingStatus.nombre}</strong> quedará {pendingStatus.activa ? 'inactiva' : 'activa'}.</p>
         <footer>
-          <button type="button" onclick={() => confirmation.close()}>Cancelar</button>
+          <button type="button" onclick={() => confirmation?.close()}>Cancelar</button>
           <button type="button" class="admin-primary" class:deactivate={pendingStatus.activa} onclick={confirmStatus}>{pendingStatus.activa ? 'Desactivar' : 'Activar'}</button>
         </footer>
       </div>
     {/if}
   </dialog>
 </section>
+{/if}
 
 <WorkspaceModal open={panel === 'create'} title="Nueva empresa" busy={saving} onclose={closePanel}>
   <form class="workspace-modal-form" onsubmit={save}>
     {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>{/if}
-    <label for="new-company-name">Nombre de la empresa</label>
+    <label for="new-company-name">Nombre de la empresa <span class="required-mark" aria-hidden="true">*</span></label>
     <input id="new-company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
     <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
     <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim()}>{saving ? 'Guardando…' : 'Registrar empresa'}</button></footer>

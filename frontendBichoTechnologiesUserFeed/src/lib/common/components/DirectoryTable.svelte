@@ -3,7 +3,7 @@
 
   let { label, columns, rows, key, selected, cells }: {
     label: string;
-    columns: { label: string; size?: 'action' | 'state' }[];
+    columns: { label: string; size?: 'action' | 'wide-action' | 'state' }[];
     rows: Row[];
     key: (row: Row) => string;
     selected?: string;
@@ -32,6 +32,8 @@
   th, tbody :global(tr > *) { padding: 9px clamp(6px, 1.2vw, 16px); }
   thead th { color: var(--admin-muted); font-size: .94rem; font-weight: 400; }
   th.action { width: 128px; }
+  th.wide-action { width: 235px; }
+  @media (width < 800px) { th.wide-action { width: 110px; } }
   th.state { width: 126px; }
   tbody :global(tr > *) { overflow-wrap: anywhere; background: var(--admin-surface); border-block: 1px solid var(--admin-line); }
   tbody :global(tr > :first-child) { border-left: 1px solid var(--admin-line); border-radius: 10px 0 0 10px; }

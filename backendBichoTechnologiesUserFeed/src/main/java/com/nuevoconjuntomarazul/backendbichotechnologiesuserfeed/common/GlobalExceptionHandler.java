@@ -23,12 +23,16 @@ class GlobalExceptionHandler {
         return failure(HttpStatus.BAD_REQUEST, "Revisa los datos enviados.");
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ResponseEntity<ApiResponse> conflict(DataIntegrityViolationException error) {
+    @ExceptionHandler({DataIntegrityViolationException.class, org.hibernate.exception.ConstraintViolationException.class})
+    ResponseEntity<ApiResponse> conflict(RuntimeException error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
-                    && "empresa_nombre_unico_idx".equals(violation.getConstraintName())) {
-                return failure(HttpStatus.CONFLICT, "Ya existe una empresa con ese nombre.");
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation) {
+                if ("empresa_nombre_unico_idx".equals(violation.getConstraintName()))
+                    return failure(HttpStatus.CONFLICT, "Ya existe una empresa con ese nombre.");
+                if ("empresa_sucursal_nombre_idx".equals(violation.getConstraintName()))
+                    return failure(HttpStatus.CONFLICT, "Ya existe una sucursal con ese nombre en la empresa.");
+                if ("catalogo_nombre_unico_idx".equals(violation.getConstraintName()))
+                    return failure(HttpStatus.CONFLICT, "Ya existe un producto o servicio con ese nombre.");
             }
         }
         return failure(HttpStatus.CONFLICT, "El registro ya existe o está en uso.");

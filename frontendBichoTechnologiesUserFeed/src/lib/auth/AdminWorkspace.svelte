@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Profile } from './client';
-  import { canOpenAccess, canOpenCompanies } from './adminNavigation';
+  import { canOpenAccess, canOpenCatalog, canOpenCompanies } from './adminNavigation';
+  import CatalogoPanel from '../catalogo/CatalogoPanel.svelte';
   import IdentityPanel from './IdentityPanel.svelte';
   import CompanyPanel from '../empresas/CompanyPanel.svelte';
   import ThemePicker from './ThemePicker.svelte';
@@ -18,8 +19,12 @@
   const companies = $derived(canOpenCompanies(profile.permissions));
   const access = $derived(canOpenAccess(profile.permissions));
   let collapsed = $state(false);
-  let selection = $state<'companies' | 'access'>('companies');
-  const active = $derived(companies && (selection === 'companies' || !access) ? 'companies' : 'access');
+  const catalog = $derived(canOpenCatalog(profile.permissions));
+  let selection = $state<'companies' | 'access' | 'catalog'>('companies');
+  const active = $derived(
+    (selection === 'companies' && companies) || (selection === 'access' && access) || (selection === 'catalog' && catalog)
+      ? selection : companies ? 'companies' : catalog ? 'catalog' : 'access'
+  );
 
   onMount(() => {
     const desktop = matchMedia('(min-width: 1100px)');
@@ -47,7 +52,10 @@
   <nav aria-label="Módulos administrativos">
     <strong class="admin-nav-label">Módulos</strong>
     {#if companies}
-      <button aria-current={active === 'companies' ? 'page' : undefined} onclick={() => navigate('companies')} aria-label="Empresas" title="Empresas"><WorkspaceIcon name="companies" /> <span>Empresas</span></button>
+      <button aria-current={active === 'companies' ? 'page' : undefined} onclick={() => navigate('companies')} aria-label="Empresas y sucursales" title="Empresas y sucursales"><WorkspaceIcon name="companies" /> <span>Empresas y sucursales</span></button>
+    {/if}
+    {#if catalog}
+      <button aria-current={active === 'catalog' ? 'page' : undefined} onclick={() => navigate('catalog')} aria-label="Productos y servicios" title="Productos y servicios"><WorkspaceIcon name="catalog" /> <span>Productos y servicios</span></button>
     {/if}
     {#if access}
       <button aria-current={active === 'access' ? 'page' : undefined} onclick={() => navigate('access')} aria-label="Gestión de permisos" title="Gestión de permisos"><WorkspaceIcon name="access" /> <span>Gestión de permisos</span></button>
@@ -79,13 +87,15 @@
   <div class="admin-stage">
     <header class="admin-topbar">
       <button class="admin-menu admin-icon-button" aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="admin-drawer" onclick={() => drawer.showModal()}><WorkspaceIcon name="menu" /></button>
-      <span class="admin-location">{active === 'companies' ? 'Empresas' : 'Gestión de permisos'}</span>
+      <span class="admin-location">{active === 'companies' ? 'Empresas y sucursales' : active === 'catalog' ? 'Productos y servicios' : 'Gestión de permisos'}</span>
       <ThemePicker {theme} onchange={setTheme} />
     </header>
     <div class="admin-content" tabindex="-1" bind:this={heading}>
       {#if notice}<p class="admin-feedback failed" role="alert">{notice}</p>{/if}
       {#if active === 'companies'}
         <CompanyPanel grants={profile.permissions} />
+      {:else if active === 'catalog'}
+        <CatalogoPanel />
       {:else if access}
         <IdentityPanel />
       {/if}

@@ -1,6 +1,7 @@
 package com.nuevoconjuntomarazul.backendbichotechnologiesuserfeed.modules.empresas;
 
 import com.nuevoconjuntomarazul.backendbichotechnologiesuserfeed.common.ApiResponse;
+import com.nuevoconjuntomarazul.backendbichotechnologiesuserfeed.modules.catalogo.Sucursales;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.OffsetDateTime;
@@ -39,6 +40,12 @@ class EmpresaController {
         return ApiResponse.success(HttpStatus.CREATED, "Empresa creada", empresas.create(input.nombre()));
     }
 
+    @PostMapping("/alta")
+    @ResponseStatus(HttpStatus.CREATED)
+    ApiResponse alta(@Valid @RequestBody AltaEmpresa input) {
+        return ApiResponse.success(HttpStatus.CREATED, "Empresa y primera sucursal registradas", empresas.alta(input));
+    }
+
     @PutMapping("/{id}")
     ApiResponse update(@PathVariable UUID id, @Valid @RequestBody Nombre input) {
         return ApiResponse.success(HttpStatus.OK, "Empresa actualizada", empresas.update(id, input.nombre()));
@@ -49,6 +56,9 @@ class EmpresaController {
         return ApiResponse.success(HttpStatus.OK, "Estatus actualizado", empresas.status(id, input.activa()));
     }
 
+    record AltaEmpresa(@NotBlank @Size(max = 160) String nombre, @NotNull @Valid PrimeraSucursal sucursal) {}
+    record PrimeraSucursal(@Size(max = 160) String nombre, @NotBlank @Size(max = 80) String pais,
+                           @NotBlank @Size(max = 100) String estado, @Size(max = 250) String direccion) {}
     record Nombre(@NotBlank @Size(max = 160) String nombre) {}
     record Estatus(@NotNull Boolean activa) {}
 }
@@ -58,7 +68,8 @@ class EmpresaController {
 class Empresas {
     private final EmpresaRepository repository;
 
-    Empresas(EmpresaRepository repository) { this.repository = repository; }
+    private final Sucursales sucursales;
+    Empresas(EmpresaRepository repository, Sucursales sucursales) { this.repository = repository; this.sucursales = sucursales; }
 
     public EmpresaPage list(int page, Boolean activa, String nombre) {
         var pageable = PageRequest.of(page, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
@@ -75,6 +86,15 @@ class Empresas {
 
     @Transactional
     public EmpresaView create(String nombre) { return view(repository.save(new Empresa(nombre))); }
+
+    @Transactional
+    public EmpresaView alta(EmpresaController.AltaEmpresa input) {
+        var empresa = repository.save(new Empresa(input.nombre()));
+        var sucursal = input.sucursal();
+        String nombre = sucursal.nombre() == null || sucursal.nombre().isBlank() ? input.nombre() : sucursal.nombre();
+        sucursales.crearPrimera(empresa.id, nombre, sucursal.pais(), sucursal.estado(), sucursal.direccion());
+        return view(empresa);
+    }
 
     @Transactional
     public EmpresaView update(UUID id, String nombre) {

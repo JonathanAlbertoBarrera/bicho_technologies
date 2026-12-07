@@ -66,13 +66,18 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain api(HttpSecurity http, Sessions sessions, AuthSettings settings) {
         protectCsrf(http, settings);
-        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**")
+        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**", "/api/catalogo", "/api/catalogo/**")
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/catalogo", "/api/catalogo/**").hasAnyAuthority("PERM_CATALOGO_GESTIONAR", "PERM_CATALOGO_EMPRESA")
                         .requestMatchers("/api/admin/**").hasAuthority("PERM_" + Accounts.MANAGE)
                         .requestMatchers(HttpMethod.GET, "/api/users/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/empresas").hasAuthority("PERM_EMPRESA_LISTAR")
+                         .requestMatchers(HttpMethod.GET, "/api/empresas/{id}/sucursales").hasAnyAuthority("PERM_EMPRESA_LISTAR", "PERM_EMPRESA_CONSULTAR")
+                        .requestMatchers(HttpMethod.POST, "/api/empresas/{id}/sucursales").hasAuthority("PERM_EMPRESA_EDITAR")
+                        .requestMatchers(HttpMethod.PUT, "/api/empresas/{id}/sucursales/{sucursalId}").hasAuthority("PERM_EMPRESA_EDITAR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/empresas/{id}/sucursales/{sucursalId}/estado").hasAuthority("PERM_EMPRESA_CAMBIAR_ESTATUS")
                         .requestMatchers(HttpMethod.GET, "/api/empresas/{id}").hasAuthority("PERM_EMPRESA_CONSULTAR")
-                        .requestMatchers(HttpMethod.POST, "/api/empresas").hasAuthority("PERM_EMPRESA_CREAR")
+                        .requestMatchers(HttpMethod.POST, "/api/empresas", "/api/empresas/alta").hasAuthority("PERM_EMPRESA_CREAR")
                         .requestMatchers(HttpMethod.PUT, "/api/empresas/{id}").hasAuthority("PERM_EMPRESA_EDITAR")
                         .requestMatchers(HttpMethod.PATCH, "/api/empresas/{id}/estatus").hasAuthority("PERM_EMPRESA_CAMBIAR_ESTATUS")
                         .anyRequest().denyAll())

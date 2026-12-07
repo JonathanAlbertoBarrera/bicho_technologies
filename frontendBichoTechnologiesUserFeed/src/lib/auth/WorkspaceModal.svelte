@@ -2,8 +2,8 @@
   import type { Snippet } from 'svelte';
   import WorkspaceIcon from './WorkspaceIcon.svelte';
 
-  let { open, title, busy = false, onclose, children }: {
-    open: boolean; title: string; busy?: boolean; onclose: () => void; children: Snippet;
+  let { open, title, busy = false, wide = false, onclose, children }: {
+    open: boolean; title: string; busy?: boolean; wide?: boolean; onclose: () => void; children: Snippet;
   } = $props();
   let dialog = $state<HTMLDialogElement>();
   const titleId = $props.id();
@@ -15,7 +15,7 @@
   });
 </script>
 
-<dialog class="workspace-modal" bind:this={dialog} aria-labelledby={titleId} oncancel={(event) => event.preventDefault()}>
+<dialog class="workspace-modal" class:wide bind:this={dialog} aria-labelledby={titleId} oncancel={(event) => event.preventDefault()}>
   {#if open}
     <div class="workspace-modal-inner">
       <header>

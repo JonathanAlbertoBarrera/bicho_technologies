@@ -199,3 +199,5 @@ body:has(.admin-drawer[open]) { overflow: hidden; }
 .identity-record small { font-weight: 400; }
 .admin-shell .directory-action { padding-inline: 2px; color: var(--admin-accent); border-color: transparent; background: transparent; }
 .admin-directory > nav[aria-label="Paginación"] { padding-inline: 12px; }
+.workspace-modal.wide { width: min(620px, calc(100% - 28px)); }
+.required-mark { color: var(--admin-danger); font-weight: 700; }

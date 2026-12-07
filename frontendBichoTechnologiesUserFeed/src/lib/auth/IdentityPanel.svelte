@@ -3,6 +3,8 @@
   import { sessionRequest, AuthError, type Profile } from './client';
   import DirectoryTable from '../common/components/DirectoryTable.svelte';
   import PageNavigation from '../common/components/PageNavigation.svelte';
+  import AccesosEmpresariales from '../catalogo/AccesosEmpresariales.svelte';
+  import type { VinculoEmpresa } from '../catalogo/catalogo';
   import WorkspaceModal from './WorkspaceModal.svelte';
   import WorkspaceSearch from './WorkspaceSearch.svelte';
   import PermissionGroups from './PermissionGroups.svelte';
@@ -33,8 +35,15 @@
   let creating = $state(false);
   let selected = $state('');
   let name = $state('');
-  let password = $state('');
+  let companyAccess = $state<VinculoEmpresa[]>([]);
+  let accessLoading = $state(false);
+  let accessError = $state('');
+  let credential = $state<{ email: string; password: string }>();
+  let copied = $state(false);
+  let accessVersion = 0;
   let assigned = $state<string[]>([]);
+  const companyRole = $derived(assigned.includes('USER_EMPRESA'));
+  let accessValid = $state(false);
   let enabled = $state(true);
   const selectedUser = $derived(users.items.find((user) => user.id === selected));
   const selectedRole = $derived(roles.find((role) => role.name === selected));
@@ -78,7 +87,11 @@
     creating = false;
     selected = '';
     name = '';
-    password = '';
+    companyAccess = [];
+    accessValid = false;
+    accessError = '';
+    accessLoading = false;
+    ++accessVersion;
     assignmentSearch = '';
     assignmentDraft = '';
     assigned = [];
@@ -112,11 +125,22 @@
     assigned = ['USER_ENCUESTADO'];
   }
 
-  function editUser(user: Profile) {
+  async function editUser(user: Profile) {
     closeEditor();
     selected = user.id;
     assigned = [...user.roles];
     enabled = user.enabled;
+    if (!user.roles.includes('USER_EMPRESA')) return;
+    const version = ++accessVersion;
+    accessLoading = true;
+    try {
+      const rows = await request<VinculoEmpresa[]>('/users/' + user.id + '/empresas');
+      if (version === accessVersion) companyAccess = rows;
+    } catch (error) {
+      if (version === accessVersion) accessError = error instanceof AuthError ? error.message : 'No se pudieron cargar los accesos.';
+    } finally {
+      if (version === accessVersion) accessLoading = false;
+    }
   }
 
   function editRole(role: Role) {
@@ -127,13 +151,21 @@
 
   function save(event: SubmitEvent) {
     event.preventDefault();
+    if (tab === 'Usuarios' && companyRole && (!accessValid || !companyAccess.length || accessLoading || accessError)) return;
+    const empresas = companyRole ? companyAccess.map(({ empresaId, sucursalId }) => ({ empresaId, sucursalId })) : [];
     const operation = tab === 'Usuarios'
-      ? creating ? ['/users', 'POST', { email: name, password, roles: assigned }] as const
-        : ['/users/' + selected, 'PUT', { roles: assigned, enabled }] as const
+      ? creating ? ['/users', 'POST', { email: name, roles: assigned, empresas }] as const
+        : ['/users/' + selected, 'PUT', { roles: assigned, enabled, empresas }] as const
       : creating ? [tab === 'Roles' ? '/roles' : '/permissions', 'POST', { name }] as const
         : ['/roles/' + selected, 'PUT', { permissions: assigned }] as const;
     void perform(async () => {
-      await request(operation[0], operation[1], operation[2]);
+      if (creating && tab === 'Usuarios') {
+        const result = await request<{ perfil: Profile; password: string | null; correoEnviado: boolean }>(operation[0], operation[1], operation[2]);
+        if (result.password) {
+          copied = false;
+          credential = { email: result.perfil.email, password: result.password };
+        }
+      } else await request(operation[0], operation[1], operation[2]);
       closeEditor();
       await load();
     }, 'Cambios guardados.');
@@ -202,7 +234,7 @@
             <button type="button" disabled={busy} onclick={closeEditor}>Cerrar</button>
           </div>
           {@render editorFields()}
-          {#if selectedRole?.name !== admin}<button class="admin-primary" disabled={busy || (tab === 'Usuarios' && !assigned.length)}>Guardar</button>{/if}
+          {#if selectedRole?.name !== admin}<button class="admin-primary" disabled={busy || (tab === 'Usuarios' && (!assigned.length || (companyRole && (!companyAccess.length || accessLoading || !!accessError))))}>Guardar</button>{/if}
         </form>
       {/if}
     </div>
@@ -212,15 +244,15 @@
 {#snippet editorFields()}
           {#if creating}
             {#if tab === 'Usuarios'}
-              <label>Correo <input type="email" bind:value={name} required maxlength="254" /></label>
-              <label>Contraseña inicial <input type="password" bind:value={password} required minlength="8" maxlength="128" autocomplete="new-password" /></label>
+              <label><span>Correo <span class="required-mark" aria-hidden="true">*</span></span><input type="email" bind:value={name} required maxlength="254" /></label>
+              <small>El sistema generará la contraseña inicial.</small>
             {:else}
-              <label>Código <input bind:value={name} placeholder={tab === 'Roles' ? 'USER_SUPERVISOR' : 'VER_REPORTES'} pattern={codePattern} maxlength="59" required /></label>
+              <label><span>Código <span class="required-mark" aria-hidden="true">*</span></span><input bind:value={name} placeholder={tab === 'Roles' ? 'USER_SUPERVISOR' : 'VER_REPORTES'} pattern={codePattern} maxlength="59" required /></label>
             {/if}
           {/if}
           {#if tab === 'Usuarios' || selectedRole}
             <fieldset>
-              <legend>{tab === 'Usuarios' ? 'Roles' : 'Permisos'} · {assigned.length} asignados</legend>
+              <legend>{tab === 'Usuarios' ? 'Roles' : 'Permisos'}{#if tab === 'Usuarios'} <span class="required-mark" aria-hidden="true">*</span>{/if} · {assigned.length} asignados</legend>
               <div class="workspace-search"><input type="search" aria-label="Buscar asignaciones" placeholder="Buscar asignaciones" bind:value={assignmentDraft} onkeydown={(event) => { if (event.key === 'Enter') { event.preventDefault(); assignmentSearch = assignmentDraft.trim(); } }} /><button type="button" onclick={() => assignmentSearch = assignmentDraft.trim()}>Buscar</button></div>
               {#if tab === 'Usuarios'}
                 <div class="admin-options">
@@ -235,6 +267,13 @@
               {/if}
             </fieldset>
           {/if}
+          {#if tab === 'Usuarios' && companyRole}
+            {#if accessLoading}<p role="status">Cargando accesos empresariales…</p>
+            {:else if accessError}
+              <p class="admin-feedback failed" role="alert">{accessError}</p>
+              {#if selectedUser}<button type="button" onclick={() => selectedUser && editUser(selectedUser)}>Reintentar</button>{/if}
+            {:else}<AccesosEmpresariales bind:value={companyAccess} bind:valid={accessValid} />{/if}
+          {/if}
           {#if selectedUser}<label class="admin-check"><input type="checkbox" bind:checked={enabled} disabled={selectedUser.roles.includes(admin)} /> Cuenta activa</label>{/if}
 
 {/snippet}
@@ -244,11 +283,25 @@
     {#if failed && message}<p class="admin-feedback failed" role="alert">{message}</p>{/if}
     {@render editorFields()}
     <footer><button type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
-    <button class="admin-primary" disabled={busy || (tab === 'Usuarios' && !assigned.length)}>{busy ? 'Guardando…' : 'Crear ' + (tab === 'Usuarios' ? 'usuario' : tab === 'Roles' ? 'rol' : 'permiso')}</button></footer>
+    <button class="admin-primary" disabled={busy || (tab === 'Usuarios' && (!assigned.length || (companyRole && (!companyAccess.length || accessLoading || !!accessError))))}>{busy ? 'Guardando…' : 'Crear ' + (tab === 'Usuarios' ? 'usuario' : tab === 'Roles' ? 'rol' : 'permiso')}</button></footer>
   </form>
 </WorkspaceModal>
 
 <WorkspaceModal open={selectedRole?.name === admin} title="Permisos de administrador" onclose={closeEditor}>
   <WorkspaceSearch bind:value={assignmentDraft} label="Buscar permisos" onsearch={(query) => assignmentSearch = query} />
   <PermissionGroups codes={assigned} query={assignmentSearch} />
+</WorkspaceModal>
+
+<WorkspaceModal open={!!credential} title="Contraseña inicial" onclose={() => credential = undefined}>
+  {#if credential}
+    <div class="workspace-modal-form">
+      <p>{credential.email}</p>
+      <p>Guárdala ahora. Solo se muestra al crear la cuenta.</p>
+      <input aria-label="Contraseña inicial generada" value={credential.password} readonly spellcheck={false} />
+      <footer>
+        <button type="button" onclick={async () => { if (!credential) return; try { await navigator.clipboard.writeText(credential.password); copied = true; } catch { copied = false; } }}>{copied ? 'Copiada' : 'Copiar'}</button>
+        <button type="button" class="admin-primary" onclick={() => credential = undefined}>Entendido</button>
+      </footer>
+    </div>
+  {/if}
 </WorkspaceModal>
