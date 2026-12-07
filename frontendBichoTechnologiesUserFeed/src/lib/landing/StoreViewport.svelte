@@ -173,7 +173,7 @@
   .pins { pointer-events: none; }
   .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-main); background: var(--bg-sunken); }
   [hidden] { display: none !important; }
-  .pin { position: absolute; transform: translate(-50%, -100%); width: max-content; max-width: 146px; text-align: left; line-height: 1.05; pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 5px 9px 5px 5px; border: 1px solid var(--border-subtle); border-radius: 15px; background: var(--bg-sunken); color: white; font-size: .91rem; box-shadow: 0 4px 12px #112b2b35; }
+  .pin { position: absolute; transform: translate(-50%, -100%); width: max-content; max-width: 146px; text-align: left; line-height: 1.05; pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 5px 9px 5px 5px; border: 1px solid var(--border-subtle); border-radius: 15px; background: var(--bg-sunken); color: var(--text-main); font-size: .91rem; box-shadow: 0 4px 12px #112b2b35; }
   .pin.active { background: var(--pin); color: #112b24; border-color: #112b24; z-index: 1; }
   .pin span { display: grid; place-items: center; flex: 0 0 21px; height: 21px; border-radius: 50%; background: var(--pin); color: #112b24; }
   .pin.active span { background: #112b24; color: var(--pin); }

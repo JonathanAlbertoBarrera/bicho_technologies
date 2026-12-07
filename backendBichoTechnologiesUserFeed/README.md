@@ -47,7 +47,7 @@ mvnw.cmd clean spring-boot:run
 
 Flyway usa `postgres` para crear las tablas y la cuenta administrativa de Bicho. El hash Argon2id de la contraseña local está en el properties privado. El correo es `barrerajonathan866@gmail.com`. Si la cuenta ya existe, Flyway conserva su contraseña. La API conecta con el usuario restringido que creaste. El historial de Flyway queda reservado a `postgres`.
 
-Desde la carpeta del frontend, ejecuta `npm run dev` y entra a `http://localhost:5173/?acceso`. Google y correo están deshabilitados en la configuración local. `application.properties.example` es una plantilla para checkouts nuevos.
+Desde la carpeta del frontend, ejecuta `npm run dev` y entra a `http://localhost:5173/acceso`. Google y correo están deshabilitados en la configuración local. `application.properties.example` es una plantilla para checkouts nuevos.
 
 ## Empresas y autorización
 

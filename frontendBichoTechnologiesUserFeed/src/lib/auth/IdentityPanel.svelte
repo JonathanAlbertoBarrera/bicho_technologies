@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { sessionRequest, AuthError, type Profile } from './client';
+  import PermissionGroups from './PermissionGroups.svelte';
+  import WorkspaceIcon from './WorkspaceIcon.svelte';
   import Spinner from '../common/components/BichoSpinner.svelte';
   import { focusEditor } from './focusEditor';
   import Icon from '../common/components/Icono.svelte';
@@ -30,11 +32,8 @@
   const selectedUser = $derived(users.items.find((user) => user.id === selected));
   const selectedRole = $derived(roles.find((role) => role.name === selected));
   const includes = (value: string, query: string) => value.toLowerCase().includes(query.trim().toLowerCase());
-  const catalog = $derived(permissions.filter((permission) => includes(permission, search)));
   const visibleRoles = $derived(roles.filter((role) => includes(role.name, search)));
   const roleOptions = $derived(roles.filter((role) => includes(role.name, assignmentSearch)));
-  const permissionOptions = $derived(permissions.filter((permission) =>
-    permission !== 'GESTIONAR_IDENTIDAD' && includes(permission, assignmentSearch)));
 
   function request<T>(path: string, method?: string, data?: object) {
     return sessionRequest<T>('/api/admin' + path, method, data);
@@ -115,7 +114,7 @@
 
 <section aria-labelledby="access-title">
   <header class="admin-hero access-hero">
-    <div class="admin-emblem"><Icon nombre="config" size={30} /></div>
+    <div class="admin-emblem"><WorkspaceIcon name="access" size={30} /></div>
     <div><h1 id="access-title">Gestión de permisos</h1><p>Administra cuentas, asigna roles y consulta el catálogo de permisos.</p></div>
   </header>
 
@@ -160,17 +159,17 @@
             <fieldset>
               <legend>{tab === 'Usuarios' ? 'Roles' : 'Permisos'} · {assigned.length} asignados</legend>
               <input type="search" aria-label="Filtrar asignaciones" placeholder="Filtrar opciones" bind:value={assignmentSearch} />
-              <div class="admin-options">
-                {#if tab === 'Usuarios'}
+              {#if tab === 'Usuarios'}
+                <div class="admin-options">
                   {#each roleOptions as role (role.name)}
                     <label><input type="checkbox" checked={assigned.includes(role.name)} onchange={(event) => toggleAssignment(role.name, event.currentTarget.checked)} disabled={role.name === admin && selectedUser?.roles.includes(admin)} /> {role.name}</label>
                   {:else}<p>Sin coincidencias.</p>{/each}
-                {:else}
-                  {#each (selectedRole?.name === admin ? assigned.filter((code) => includes(code, assignmentSearch)) : permissionOptions) as code (code)}
-                    <label><input type="checkbox" checked={assigned.includes(code)} onchange={(event) => toggleAssignment(code, event.currentTarget.checked)} disabled={selectedRole?.name === admin} /> {code}</label>
-                  {:else}<p>Sin coincidencias.</p>{/each}
-                {/if}
-              </div>
+                </div>
+              {:else if selectedRole?.name === admin}
+                <PermissionGroups codes={assigned} query={assignmentSearch} />
+              {:else}
+                <PermissionGroups codes={permissions.filter((code) => code !== 'GESTIONAR_IDENTIDAD')} query={assignmentSearch} {assigned} toggle={toggleAssignment} />
+              {/if}
             </fieldset>
           {/if}
           {#if selectedUser}<label class="admin-check"><input type="checkbox" bind:checked={enabled} disabled={selectedUser.roles.includes(admin)} /> Cuenta activa</label>{/if}
@@ -205,13 +204,7 @@
               </div>
             {:else}<p class="admin-empty">No hay roles con ese filtro.</p>{/each}
           {:else}
-            {#each catalog as code (code)}
-              <div class="admin-row">
-                <span class="admin-avatar"><Icon nombre="check" size={18} /></span>
-                <strong class="admin-row-name">{code}</strong>
-                {#if code.startsWith('sidebar.')}<span class="admin-pill on">Navegación</span>{/if}
-              </div>
-            {:else}<p class="admin-empty">No hay permisos con ese filtro.</p>{/each}
+            <PermissionGroups codes={permissions} query={search} />
           {/if}
         </div>
       {/if}

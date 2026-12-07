@@ -2,9 +2,13 @@
   import { onMount, tick } from 'svelte';
   import logo from '../../assets/logoBicho_Tec.webp';
   import Spinner from '../common/components/BichoSpinner.svelte';
+  import ThemePicker from './ThemePicker.svelte';
+  import type { Theme } from './theme';
   import AdminWorkspace from './AdminWorkspace.svelte';
   import { canOpenAccess, canOpenCompanies } from './adminNavigation';
   import { AuthError, authControls, authPost, loadProfile, type Profile } from './client';
+
+  let { theme, setTheme }: { theme: Theme; setTheme: (value: Theme) => void } = $props();
 
   type View = 'login' | 'register' | 'recovery' | 'reset';
   const titles: Record<View, string> = {
@@ -16,7 +20,7 @@
 
   const resetToken = new URLSearchParams(location.hash.slice(1)).get('restablecer');
   const googleError = new URLSearchParams(location.search).get('google') === 'error';
-  if (resetToken || googleError) history.replaceState(null, '', '?acceso');
+  if (resetToken || googleError) history.replaceState(null, '', '/acceso');
 
   let view = $state<View>(resetToken ? 'reset' : 'login');
   let email = $state('');
@@ -120,9 +124,13 @@
 
 
 {#if profile && (canOpenAccess(profile.permissions) || canOpenCompanies(profile.permissions))}
-  <AdminWorkspace {profile} {pending} {logout} />
-  {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+  <AdminWorkspace {profile} {pending} {logout} {notice} {theme} {setTheme} />
 {:else}
+<div class="login-layout">
+  <div class="login-tools">
+    {#if !profile}<a href="/">← Regresar</a>{/if}
+    <ThemePicker {theme} onchange={setTheme} />
+  </div>
 <div class="computer">
   <div class="bezel">
     <div class="screen">
@@ -195,6 +203,7 @@
   </div>
   <div class="stand" aria-hidden="true"></div>
 </div>
+</div>
 {/if}
 
 <dialog class="error-dialog" aria-labelledby="access-error-title" aria-describedby="access-error-message" bind:this={errorDialog} onclose={() => {
@@ -212,28 +221,32 @@
 </dialog>
 
 <style>
-  .computer { color: var(--text-main); }
-  .bezel { padding: 13px 13px 0; border: 1px solid #6091a1; border-radius: 23px 23px 17px 17px; background: linear-gradient(145deg,#42657c,#253d56 70%); box-shadow: 0 5px 0 #152d42, 4px 5px 0 #091726; }
-  .screen { padding: clamp(16px, 4vw, 26px); border: 1px solid #081b2e; border-radius: 13px; background: radial-gradient(ellipse at top,#193d5a,#091726 76%); box-shadow: inset 0 0 14px #050f1a, 0 1px 0 #527187; }
+  .login-layout { min-height: 100svh; display: grid; place-content: center; grid-template-columns: minmax(0, 450px); gap: 15px; padding: 20px 16px; }
+  .login-tools { display: flex; align-items: center; gap: 8px; }
+  .login-tools a { color: var(--admin-accent); font-weight: 600; text-decoration: none; }
+  .login-tools a:hover { text-decoration: underline; }
+  .computer { min-width: 0; color: var(--text-main); }
+  .bezel { padding: 13px 13px 0; border: 1px solid #6091a1; border-radius: 23px 23px 17px 17px; background: linear-gradient(145deg, light-dark(#d6e7e9,#42657c), light-dark(#afcbd0,#253d56) 70%); box-shadow: 0 5px 0 light-dark(#91adb6,#152d42); }
+  .screen { padding: clamp(16px, 4vw, 26px); border: 1px solid var(--admin-line); border-radius: 13px; background: radial-gradient(ellipse at top,var(--admin-selected),var(--admin-surface) 76%); box-shadow: inset 0 0 14px light-dark(#52718722,#050f1a); }
   header { display: flex; justify-content: center; align-items: center; gap: 7px; color: var(--accent-mint); }
   header img { object-fit: contain; border-radius: 7px; }
   h1 { text-align: center; color: var(--text-main); font-size: clamp(1.7rem, 6vw, 2.2rem); line-height: 1.05; margin: 7px 0 16px; }
   form { display: grid; gap: 9px; }
   label { display: grid; gap: 3px; color: var(--text-muted); font-size: 1rem; }
-  input { min-height: 43px; padding: 7px 10px; width: 100%; border: 1px solid var(--border-subtle); border-radius: 7px; color: var(--text-main); background: #0d2238; font-size: 1rem; }
-  input::placeholder { color: #a5b6c7; }
+  input { min-height: 43px; padding: 7px 10px; width: 100%; border: 1px solid var(--admin-line); border-radius: 7px; color: var(--text-main); background: var(--admin-deep); font-size: 1rem; }
+  input::placeholder { color: var(--admin-muted); }
   button { min-height: 42px; cursor: pointer; font-size: 1rem; }
-  .primary { display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 7px; background: var(--accent-mint); padding: 7px 12px; color: var(--bg-sunken); margin-top: 4px; }
+  .primary { display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 7px; background: var(--admin-button); padding: 7px 12px; color: var(--admin-on-button); margin-top: 4px; }
   .text-button { display: block; margin: 2px auto; border: 0; background: transparent; color: var(--accent-cyan); }
   .text-button:hover { text-decoration: underline; }
   .google { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 1px solid #7f9ab1; border-radius: 7px; background: #f7fafc; color: #11283b; padding: 6px 10px; }
   .google-options { margin-bottom: 14px; }
   .password-field { position: relative; margin-top: 3px; }
   .password-field input { padding-right: 55px; }
-  .password-toggle { position: absolute; display: grid; place-items: center; width: 44px; min-height: 0; top: 1px; right: 1px; bottom: 1px; border: 0; border-left: 1px solid var(--border-subtle); border-radius: 0 6px 6px 0; color: var(--accent-cyan); background: var(--bg-surface); }
-  .error-dialog { width: min(380px, calc(100% - 28px)); border: 1px solid var(--alert-coral); border-radius: 14px; background: var(--bg-sunken); color: var(--text-main); padding: 18px; }
+  .password-toggle { position: absolute; display: grid; place-items: center; width: 44px; min-height: 0; top: 1px; right: 1px; bottom: 1px; border: 0; border-left: 1px solid var(--admin-line); border-radius: 0 6px 6px 0; color: var(--accent-cyan); background: var(--admin-selected); }
+  .error-dialog { width: min(380px, calc(100% - 28px)); border: 1px solid var(--admin-danger); border-radius: 14px; background: var(--admin-surface); color: var(--text-main); padding: 18px; }
   .error-dialog::backdrop { background: #050e1bc2; }
-  .error-dialog header { justify-content: flex-start; color: var(--alert-coral); }
+  .error-dialog header { justify-content: flex-start; color: var(--admin-danger); }
   .error-dialog h2 { color: inherit; margin: 0; font-size: 1.4rem; }
   .error-dialog p { margin: 10px 0; }
   .error-dialog button { justify-content: center; }
@@ -243,9 +256,9 @@
   .full { width: 100%; }
   .busy { display: grid; justify-items: center; margin: 5px 0; }
   small { color: var(--text-muted); }
-  .notice { color: var(--highlight-yellow); margin: 8px 0 0; font-size: .93rem; }
+  .notice { color: var(--admin-accent); margin: 8px 0 0; font-size: .93rem; }
   .monitor-base { height: 27px; display: flex; align-items: center; justify-content: end; padding-right: 8px; }
   .monitor-base span { height: 5px; width: 13px; border-radius: 3px; background: var(--accent-mint); box-shadow: 0 0 7px #6ae5c97a; }
-  .stand { height: 17px; width: 38%; margin: 5px auto 2px; border: 1px solid #567b8f; border-radius: 0 0 9px 9px; background: linear-gradient(#375972,#203b53); }
+  .stand { height: 17px; width: 38%; margin: 5px auto 2px; border: 1px solid #567b8f; border-radius: 0 0 9px 9px; background: linear-gradient(light-dark(#afcbd0,#375972),light-dark(#91adb6,#203b53)); }
   @media (max-height: 620px) { .screen { padding-block: 12px; } h1 { margin-bottom: 9px; } .stand { height: 10px; } }
 </style>

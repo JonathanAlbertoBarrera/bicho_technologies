@@ -142,6 +142,6 @@ class SecurityConfig {
             throws java.io.IOException {
         var session = request.getSession(false);
         if (session != null) session.invalidate();
-        response.sendRedirect(settings.url(signedIn ? "/?acceso" : "/?acceso&google=error"));
+        response.sendRedirect(settings.url(signedIn ? "/acceso" : "/acceso?google=error"));
     }
 }
