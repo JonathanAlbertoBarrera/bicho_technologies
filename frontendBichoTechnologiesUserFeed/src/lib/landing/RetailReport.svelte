@@ -141,7 +141,7 @@
   .sample-note { color: var(--text-muted); margin: 3px 0 0; font-size: .9rem; }
   .bar > div:first-child, li { display: flex; justify-content: space-between; gap: 6px; font-size: .98rem; }
   .bar strong { color: var(--accent-cyan); white-space: nowrap; font-weight: 400; }
-  .track { height: 5px; border-radius: 9px; background: #ffffff25; overflow: hidden; }
+  .track { height: 5px; border-radius: 9px; background: var(--border-subtle); overflow: hidden; }
   .track span { display: block; height: 100%; background: var(--accent-mint); border-radius: inherit; }
   .bar + .bar .track span { background: var(--brand-blue); }
   table { width: 100%; border-collapse: collapse; font-size: .85rem; }

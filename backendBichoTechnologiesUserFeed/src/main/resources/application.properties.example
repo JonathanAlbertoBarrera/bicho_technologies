@@ -51,3 +51,11 @@ server.servlet.session.tracking-modes=cookie
 server.servlet.session.cookie.http-only=true
 server.servlet.session.cookie.secure=${bicho.auth.secure-cookies}
 server.servlet.session.cookie.same-site=lax
+
+# Imágenes del catálogo. Para S3, configura bucket y región e inicia con un rol IAM de EC2.
+bicho.catalogo.imagenes.proveedor=bd
+bicho.catalogo.imagenes.bucket=
+bicho.catalogo.imagenes.region=
+
+# Entrega de credenciales generadas al crear usuarios desde administración.
+bicho.auth.entrega-credencial-correo=false

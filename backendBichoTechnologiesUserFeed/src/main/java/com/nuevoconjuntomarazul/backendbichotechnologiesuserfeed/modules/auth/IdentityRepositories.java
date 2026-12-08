@@ -5,12 +5,12 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 
 interface AccountRepository extends JpaRepository<Account, UUID> {
-    Slice<Account> findByEmailContainingIgnoreCase(String email, Pageable pageable);
+    Page<Account> findByEmailContainingIgnoreCase(String email, Pageable pageable);
     boolean existsByEmail(String email);
     Optional<Account> findByGoogleSubject(String subject);
     @Lock(LockModeType.PESSIMISTIC_WRITE)

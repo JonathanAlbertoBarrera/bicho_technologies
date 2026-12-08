@@ -47,7 +47,7 @@ mvnw.cmd clean spring-boot:run
 
 Flyway usa `postgres` para crear las tablas y la cuenta administrativa de Bicho. El hash Argon2id de la contraseña local está en el properties privado. El correo es `barrerajonathan866@gmail.com`. Si la cuenta ya existe, Flyway conserva su contraseña. La API conecta con el usuario restringido que creaste. El historial de Flyway queda reservado a `postgres`.
 
-Desde la carpeta del frontend, ejecuta `npm run dev` y entra a `http://localhost:5173/?acceso`. Google y correo están deshabilitados en la configuración local. `application.properties.example` es una plantilla para checkouts nuevos.
+Desde la carpeta del frontend, ejecuta `npm run dev` y entra a `http://localhost:5173/acceso`. Google y correo están deshabilitados en la configuración local. `application.properties.example` es una plantilla para checkouts nuevos.
 
 ## Empresas y autorización
 
@@ -64,3 +64,49 @@ Desde la carpeta del frontend, ejecuta `npm run dev` y entra a `http://localhost
 | EMPRESA_CAMBIAR_ESTATUS | PATCH /api/empresas/{id}/estatus |
 
 Las empresas se desactivan y pueden reactivarse. El estatus, el nombre y la identidad del registro son independientes. Los permisos de este módulo son de administración global. Cuando una operación futura necesite datos de una empresa específica, su endpoint comprobará su propio permiso y la relación del usuario con esa empresa. El permiso de listado global no forma parte de esa comprobación.
+
+## Productos y servicios
+
+Flyway V9 crea el catálogo, las asignaciones, las etiquetas y el historial. El
+administrador y el rol de datos de empleado gestionan el catálogo y las
+asignaciones. Para una cuenta con rol Empresa, el administrador abre
+**Gestión de permisos → Usuarios**, asigna el rol Empresa y selecciona las
+empresas completas o las sucursales específicas. La cuenta puede consultar el catálogo y gestionar sus propios precios
+y etiquetas. Si registra un artículo, se vincula automáticamente a su empresa.
+
+La configuración local guarda imágenes PNG/JPG en PostgreSQL. Para que las
+nuevas cargas vayan a S3, configura en `application.properties`:
+
+```properties
+bicho.catalogo.imagenes.proveedor=s3
+bicho.catalogo.imagenes.bucket=NOMBRE_DEL_BUCKET
+bicho.catalogo.imagenes.region=REGION_DEL_BUCKET
+```
+
+Usa un bucket privado y el rol IAM de la instancia EC2 con acceso
+`s3:GetObject`, `s3:PutObject` y `s3:DeleteObject` al prefijo `catalogo/*`.
+La API sirve las imágenes con la sesión del usuario. Al cambiar de proveedor,
+las imágenes anteriores se siguen leyendo desde su ubicación registrada.
+
+### Sucursales y cobertura
+
+Flyway V10 agrega sucursales y cobertura del catálogo. Al crear una empresa desde el panel,
+registra también su primera sucursal. Abre **Empresas y sucursales →
+Sucursales** desde la fila correspondiente para registrar otras. El país y el estado son requeridos
+y la dirección es opcional. Una sucursal registrada con el nombre de su empresa
+recibe el sufijo ` - sucursal 1` o el siguiente número disponible.
+
+Al crear o gestionar una cuenta empresarial, puedes asignar varias empresas
+completas o seleccionar sucursales de una o más empresas. La cuenta cambia de
+contexto desde Productos y servicios y solo administra el contexto asignado. Las asignaciones conservan su precio y etiquetas de empresa.
+En cada sucursal puedes heredarlos o definir valores propios. Las sucursales
+nuevas se incorporan a los artículos existentes desde **Asignaciones**.
+
+Flyway V11 migra los vínculos anteriores a los accesos múltiples. El alta del catálogo permite asignar ahora o después. Si asignas ahora, cada
+empresa seleccionada requiere al menos una sucursal activa.
+
+El alta administrativa de usuarios genera la contraseña en el servidor. Con
+`bicho.auth.entrega-credencial-correo=false` se muestra una vez al administrador.
+Al activar esa opción y configurar SMTP y `bicho.auth.mail-from`, se intenta
+entregar por correo. Si la entrega falla, la contraseña se muestra al
+administrador para que pueda entregarla.

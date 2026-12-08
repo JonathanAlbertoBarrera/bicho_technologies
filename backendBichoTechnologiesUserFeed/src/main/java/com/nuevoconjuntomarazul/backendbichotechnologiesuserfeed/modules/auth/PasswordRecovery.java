@@ -57,7 +57,7 @@ final class PasswordRecovery {
             message.setTo(email);
             message.setSubject("Restablece tu contraseña de Bicho Technologies");
             message.setText("Este enlace vence en 20 minutos. Si no pediste el cambio, ignora este correo.\n\n"
-                    + settings.url("/?acceso#restablecer=" + token));
+                    + settings.url("/acceso#restablecer=" + token));
             mail.getObject().send(message);
         } catch (RuntimeException error) {
             LOG.warn("No se pudo completar la recuperación ({})", error.getClass().getSimpleName());

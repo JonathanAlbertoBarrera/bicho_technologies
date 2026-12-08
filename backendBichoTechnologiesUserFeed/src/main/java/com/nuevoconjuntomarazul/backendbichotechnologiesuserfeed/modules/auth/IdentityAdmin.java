@@ -1,5 +1,6 @@
 package com.nuevoconjuntomarazul.backendbichotechnologiesuserfeed.modules.auth;
 
+import com.nuevoconjuntomarazul.backendbichotechnologiesuserfeed.modules.catalogo.AccesosEmpresa;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,15 +24,17 @@ class IdentityAdmin {
     private final SessionRepository sessions;
     private final PasswordEncoder passwords;
     private final AuthLimits limits;
+    private final AccesosEmpresa accesos;
 
     IdentityAdmin(AccountRepository accounts, RoleRepository roles, PermissionRepository permissions,
-                  SessionRepository sessions, PasswordEncoder passwords, AuthLimits limits) {
+                  SessionRepository sessions, PasswordEncoder passwords, AuthLimits limits, AccesosEmpresa accesos) {
         this.accounts = accounts;
         this.roles = roles;
         this.permissions = permissions;
         this.sessions = sessions;
         this.passwords = passwords;
         this.limits = limits;
+        this.accesos = accesos;
     }
 
     @Transactional(readOnly = true)
@@ -43,21 +46,24 @@ class IdentityAdmin {
     public UserPage searchUsers(int page, String email) {
         var results = accounts.findByEmailContainingIgnoreCase(email.strip(),
                 PageRequest.of(Math.max(0, page), 50, Sort.by("email")));
-        return new UserPage(results.stream().map(Accounts::profileOf).toList(), results.getNumber(), results.hasNext());
+        return new UserPage(results.stream().map(Accounts::profileOf).toList(), results.getNumber(), results.hasNext(), results.getTotalPages());
     }
 
-    record UserPage(List<Accounts.Profile> items, int page, boolean hasNext) {}
+    record UserPage(List<Accounts.Profile> items, int page, boolean hasNext, int totalPages) {}
 
-    public Accounts.Profile createUser(String email, String password, Set<String> roleCodes) {
-        PasswordRules.require(password);
+    public AltaUsuario createUser(String email, Set<String> roleCodes, List<AccesosEmpresa.Vinculo> empresas) {
+        String password = "Aa!" + Tokens.create();
+        validarAccesos(roleCodes, empresas, true);
         var assigned = resolveRoles(roleCodes);
         var hash = limits.passwordWork(() -> passwords.encode(password));
         var account = new Account(Accounts.normalize(email), hash, null, assigned.getFirst());
         account.roles.addAll(assigned);
-        return Accounts.profileOf(accounts.saveAndFlush(account));
+        var profile = Accounts.profileOf(accounts.saveAndFlush(account));
+        if (empresas != null && !empresas.isEmpty()) accesos.reemplazar(profile.id(), empresas);
+        return new AltaUsuario(profile, password);
     }
 
-    public Accounts.Profile updateUser(UUID id, Set<String> roleCodes, boolean enabled) {
+    public Accounts.Profile updateUser(UUID id, Set<String> roleCodes, boolean enabled, List<AccesosEmpresa.Vinculo> empresas) {
         var account = accounts.lockById(id).orElseThrow(IdentityAdmin::notFound);
         if (account.hasRole(Accounts.ADMIN) && (!enabled || !roleCodes.contains(Accounts.ADMIN)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Las cuentas administrativas quedan protegidas.");
@@ -65,9 +71,28 @@ class IdentityAdmin {
         account.roles.clear();
         account.roles.addAll(assigned);
         account.enabled = enabled;
+        validarAccesos(roleCodes, empresas, false);
+        if (!roleCodes.contains("USER_EMPRESA")) accesos.reemplazar(id, List.of());
+        else if (empresas != null) accesos.reemplazar(id, empresas);
         if (!enabled) sessions.revokeAll(id);
         return Accounts.profileOf(account);
     }
+
+    @Transactional(readOnly = true)
+    public List<AccesosEmpresa.VinculoVista> accesos(UUID id) {
+        if (!accounts.existsById(id)) throw notFound();
+        return accesos.consultar(id);
+    }
+
+    private static void validarAccesos(Set<String> roles, List<AccesosEmpresa.Vinculo> empresas, boolean alta) {
+        boolean empresarial = roles.contains("USER_EMPRESA");
+        if (empresarial && (alta || empresas != null) && (empresas == null || empresas.isEmpty()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Asigna al usuario al menos una empresa o sucursal.");
+        if (!empresarial && empresas != null && !empresas.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los accesos empresariales requieren el rol Empresa.");
+    }
+
+    record AltaUsuario(Accounts.Profile perfil, String password) {}
 
     @Transactional(readOnly = true)
     public List<RoleView> listRoles() {

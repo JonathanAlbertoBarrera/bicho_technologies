@@ -1,4 +1,9 @@
 <script lang="ts">
+  import ThemePicker from '../auth/ThemePicker.svelte';
+  import { readTheme, saveTheme, type Theme } from '../auth/theme';
+  import '../auth/access-theme.css';
+  let theme = $state(readTheme());
+  function setTheme(value: Theme) { theme = value; saveTheme(value); }
   import { onMount, tick } from 'svelte';
   import logo from '../../assets/logoBicho_Tec.webp';
   import StoreViewport from './StoreViewport.svelte';
@@ -104,6 +109,7 @@
 
 </script>
 
+<div class="access-page landing-theme" data-theme={theme}>
 <header class="topbar">
   <div class="layout topbar-inner">
     <a class="brand" href="#inicio"><img src={logo} width="42" height="42" alt="" /> Bicho Technologies</a>
@@ -111,7 +117,8 @@
       <a href="#modalidades">Tipos de investigación</a>
       <a href="#proceso">Así trabajamos contigo</a>
       <a href="#contacto">Contacto</a>
-      <a class="sign-in" href="?acceso">Iniciar sesión</a>
+      <a class="sign-in" href="/acceso">Iniciar sesión</a>
+      <ThemePicker {theme} onchange={setTheme} />
     </nav>
   </div>
 </header>
@@ -211,7 +218,10 @@
   </div>
 </dialog>
 
+</div>
+
 <style>
+  .landing-theme { --bg-main: light-dark(#f0f5f5, #0d2136); --bg-surface: light-dark(#e0f0ee, #1b3e63); --bg-sunken: light-dark(#fff, #091726); --border-subtle: var(--admin-line); --highlight-yellow: light-dark(#795016, #fce496); --alert-coral: var(--admin-danger); background: var(--bg-main); }
   :global(a) { color: inherit; text-decoration: none; }
   :global(button) { cursor: pointer; }
   :global(:focus-visible) { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
