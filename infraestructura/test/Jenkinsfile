@@ -1,0 +1,29 @@
+pipeline {
+    agent { label 'bicho-ec2' }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    environment {
+        COMPOSE_PROJECT_NAME = 'bicho-test'
+        COMPOSE_FILE = 'infraestructura/test/docker-compose.yml'
+    }
+
+    stages {
+        stage('Validar y desplegar') {
+            steps {
+                withCredentials([file(credentialsId: 'bicho-env-test', variable: 'BICHO_ENV_FILE')]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        docker compose --env-file "$BICHO_ENV_FILE" config --quiet
+                        docker compose --env-file "$BICHO_ENV_FILE" build
+                        docker compose --env-file "$BICHO_ENV_FILE" up -d --wait --wait-timeout 180
+                    '''
+                }
+            }
+        }
+    }
+}
