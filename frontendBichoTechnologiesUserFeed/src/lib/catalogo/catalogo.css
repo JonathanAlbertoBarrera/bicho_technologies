@@ -31,6 +31,7 @@
 .catalog-optional summary { cursor: pointer; margin-bottom: 8px; }
 .catalog-optional summary small { margin-left: 5px; }
 .catalog-draft { border-top: 1px solid var(--admin-line); padding-block: 10px; }
+.admin-shell .coverage-reset { display: block; min-height: 32px; margin-top: 4px; padding: 3px 0; border: none; background: transparent; color: var(--admin-accent); text-decoration: underline; text-underline-offset: 3px; }
 .catalog-assignment { display: grid; gap: 16px; }
 .catalog-assignment-heading > div { flex: 1 1 140px; }
 .catalog-assignment-heading h2 { color: var(--admin-text); font-size: 1.5rem; }
@@ -76,12 +77,6 @@
 .company-selection label:has(input:checked) { background: var(--admin-selected); border-color: var(--admin-accent); }
 .company-selection label small { display: block; }
 .company-selection-pages { justify-content: end; }
-.assignment-price-table { margin-top: 13px; overflow-x: auto; }
-.assignment-price-table table { width: 100%; border-collapse: collapse; text-align: left; }
-.assignment-price-table th, .assignment-price-table td { vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--admin-line); overflow-wrap: anywhere; }
-.assignment-price-table > table > tbody > tr > td > input[type="number"] { width: 100%; min-width: 75px; }
-.assignment-price-table td details { background: var(--admin-deep); border-radius: 8px; padding: 8px; }
-.assignment-price-table summary { cursor: pointer; }
 .coverage-list { min-width: 0; display: grid; gap: 8px; }
 .coverage-toggle span small { display: block; }
 .catalog-form .coverage-toggle { display: flex; align-items: center; gap: 6px; }
@@ -98,25 +93,37 @@
 .admin-shell .catalog-pick-file { align-items: center; justify-content: flex-start; gap: 9px; min-width: 0; background: var(--admin-selected); border: 1px dashed var(--admin-accent); color: var(--admin-accent); overflow-wrap: anywhere; text-align: left; }
 .catalog-pick-file svg { flex-shrink: 0; }
 .admin-shell .tag-pills .tag-add { width: 34px; min-height: 34px; padding: 0; border: 1px dashed var(--admin-accent); background: transparent; }
-.branch-coverage-table { overflow-x: auto; }
-.branch-coverage-table table { border-spacing: 0 4px; border-collapse: separate; width: 100%; text-align: left; }
-.branch-coverage-table th, .branch-coverage-table td { padding: 7px 9px; vertical-align: middle; border: 0; }
-.branch-coverage-table tbody td, .branch-coverage-table tbody th { background: var(--admin-surface); }
-.branch-coverage-table tbody tr.included th { border-left: 3px solid var(--admin-accent); }
-.branch-coverage-table tbody th { min-width: 130px; }
-.branch-coverage-table tbody td input[type="number"] { width: min(115px,100%); min-width: 75px; }
-.branch-coverage-table tbody th label { min-height: 34px; }
 .catalog-context { display: grid; gap: 4px; min-width: 0; }
 .catalog-context select { max-width: min(340px, 85vw); }
-.assignment-price-table > table > thead th { color: var(--admin-muted); font-weight: 650; }
-.assignment-price-table > table > tbody > tr > * { background: var(--admin-selected); vertical-align: middle; padding: 9px; }
-.assignment-price-table > table > tbody > tr > :first-child { border-radius: 8px 0 0 0; }
-.assignment-price-table > table > tbody > tr > :last-child { border-radius: 0 8px 0 0; }
-.catalog-steps { display: flex; flex-wrap: wrap; gap: 10px 22px; list-style: none; padding: 0; margin: 0; color: var(--admin-muted); }
-.catalog-steps li { display: flex; align-items: center; gap: 7px; }
-.catalog-steps li span { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--admin-line); border-radius: 50%; }
+.catalog-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 33rem);
+  margin: 0 auto;
+  padding: .5rem 0;
+  position: relative;
+  isolation: isolate;
+  list-style: none;
+  color: var(--admin-muted);
+  text-align: center;
+}
+.catalog-steps::before {
+  content: '';
+  position: absolute;
+  inset: calc(.5rem + 17px) 25% auto;
+  height: 2px;
+  background: var(--admin-line);
+  z-index: -1;
+}
+.catalog-steps.advanced::before { background: var(--admin-accent); }
+.catalog-steps li { display: grid; justify-items: center; gap: 7px; padding: 0 .25rem; }
+.catalog-steps li span {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border: 1px solid var(--admin-line); border-radius: 50%; background: var(--admin-surface);
+}
 .catalog-steps .current { color: var(--admin-accent); font-weight: 700; }
 .catalog-steps .current span { color: var(--admin-on-button); background: var(--admin-button); border-color: var(--admin-button); }
+.catalog-steps.advanced li:first-child span { background: var(--admin-selected); border-color: var(--admin-accent); color: var(--admin-accent); }
 .catalog-step-form { display: grid; gap: 15px; background: var(--admin-surface); border: 1px solid var(--admin-line); padding: clamp(15px, 3vw, 28px); border-radius: 15px; min-width: 0; }
 .catalog-step-form > h2, .assignment-group h2 { color: var(--admin-text); font-size: 1.35rem; }
 .catalog-step-summary { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; color: var(--admin-muted); }
@@ -126,7 +133,6 @@
 .catalog-choice label:has(input:checked) { background: var(--admin-selected); border-color: var(--admin-accent); }
 .catalog-choice small { display: block; }
 .assignment-group { display: grid; gap: 10px; min-width: 0; }
-.assignment-group .assignment-price-table { margin-top: 0; }
 .assignment-branches { min-width: 0; border: 1px solid var(--admin-line); border-radius: 12px; background: var(--admin-deep); padding: 12px; }
 .assignment-branches header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .assignment-branches h3 { margin: 0; font-size: 1.13rem; }

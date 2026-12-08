@@ -66,9 +66,14 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain api(HttpSecurity http, Sessions sessions, AuthSettings settings) {
         protectCsrf(http, settings);
-        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**", "/api/catalogo", "/api/catalogo/**")
+        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**", "/api/catalogo", "/api/catalogo/**", "/api/catalogos-sistema/**")
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/catalogo", "/api/catalogo/**").hasAnyAuthority("PERM_CATALOGO_GESTIONAR", "PERM_CATALOGO_EMPRESA")
+                        .requestMatchers(HttpMethod.GET, "/api/catalogos-sistema/{grupo}").hasAuthority("PERM_CATALOGOS_SISTEMA_LISTAR")
+                        .requestMatchers(HttpMethod.POST, "/api/catalogos-sistema/{grupo}").hasAuthority("PERM_CATALOGOS_SISTEMA_CREAR")
+                        .requestMatchers(HttpMethod.PUT, "/api/catalogos-sistema/{grupo}/{id}").hasAuthority("PERM_CATALOGOS_SISTEMA_EDITAR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/catalogos-sistema/{grupo}/{id}/estado").hasAuthority("PERM_CATALOGOS_SISTEMA_CAMBIAR_ESTATUS")
+                        .requestMatchers(HttpMethod.GET, "/api/empresas/tipos-establecimiento").hasAnyAuthority("PERM_EMPRESA_CREAR", "PERM_EMPRESA_EDITAR")
                         .requestMatchers("/api/admin/**").hasAuthority("PERM_" + Accounts.MANAGE)
                         .requestMatchers(HttpMethod.GET, "/api/users/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/empresas").hasAuthority("PERM_EMPRESA_LISTAR")

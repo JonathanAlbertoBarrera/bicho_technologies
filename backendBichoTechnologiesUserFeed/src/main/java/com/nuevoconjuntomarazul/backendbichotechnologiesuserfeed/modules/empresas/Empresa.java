@@ -10,6 +10,7 @@ class Empresa {
     @Id UUID id;
     @Column(nullable = false, length = 160) String nombre;
     boolean activa;
+    @Column(name = "tipo_establecimiento_id") UUID tipoEstablecimientoId;
     @Column(name = "created_at", nullable = false) OffsetDateTime createdAt;
     @Column(name = "updated_at", nullable = false) OffsetDateTime updatedAt;
     @Version long version;

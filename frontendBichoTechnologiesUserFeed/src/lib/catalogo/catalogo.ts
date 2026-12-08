@@ -1,6 +1,6 @@
 export type Tipo = 'PRODUCTO' | 'SERVICIO';
 export interface Empresa { id: string; nombre: string; activa: boolean }
-export interface Sucursal { id: string; empresaId: string; nombre: string; pais: string; estado: string; direccion?: string; activa: boolean }
+export interface Sucursal { id: string; empresaId: string; nombre: string; pais: string; estado: string; direccion?: string; activa: boolean; tipoEstablecimiento?: string | null }
 export interface Alcance { general: boolean; empresa: Empresa | null; sucursal: Sucursal | null; contexto: string | null; contextos: ContextoCatalogo[] }
 export interface Cobertura { sucursalId: string; nombre: string; activa: boolean; precio: number; precioPropio: boolean; etiquetas: string[]; etiquetasPropias: boolean }
 export interface Articulo {

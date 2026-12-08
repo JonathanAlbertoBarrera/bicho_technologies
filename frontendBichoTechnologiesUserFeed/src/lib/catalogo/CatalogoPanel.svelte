@@ -4,6 +4,7 @@
   import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import WorkspaceIcon from '../auth/WorkspaceIcon.svelte';
   import WorkspaceSearch from '../auth/WorkspaceSearch.svelte';
+  import WorkspaceTable from '../common/components/WorkspaceTable.svelte';
   import DirectoryTable from '../common/components/DirectoryTable.svelte';
   import PageNavigation from '../common/components/PageNavigation.svelte';
   import Spinner from '../common/components/BichoSpinner.svelte';
@@ -348,7 +349,7 @@
     ownAssignmentPrice = branch?.precioPropio ?? false;
     ownAssignmentTags = branch?.etiquetasPropias ?? false;
     assignmentPrice = row?.precio ?? item.precio;
-    assignmentTags = row?.etiquetas.join(', ') ?? '';
+    assignmentTags = (row?.etiquetas ?? item.etiquetas).join(', ');
     companyCoverage = [];
     coverageBusy = false;
     formError = '';
@@ -426,9 +427,9 @@
       {#if bulkAssigning && item}<p>{item.nombre}</p>{/if}
     </div></header>
     {#if creating}
-      <ol class="catalog-steps" aria-label="Pasos del registro">
-        <li class:current={createStep === 1} aria-current={createStep === 1 ? 'step' : undefined}><span>1</span> Datos generales</li>
-        <li class:current={createStep === 2} aria-current={createStep === 2 ? 'step' : undefined}><span>2</span> Asignación a sucursales</li>
+      <ol class="catalog-steps" class:advanced={createStep === 2} aria-label="Pasos del registro">
+        <li class:current={createStep === 1} aria-current={createStep === 1 ? 'step' : undefined}><span aria-hidden="true">{createStep === 2 ? '✓' : '1'}</span> Datos generales</li>
+        <li class:current={createStep === 2} aria-current={createStep === 2 ? 'step' : undefined}><span aria-hidden="true">2</span> Asignación a sucursales</li>
       </ol>
       {#if createStep === 1}
         <form class="workspace-modal-form catalog-form catalog-step-form" onsubmit={nextStep}>
@@ -453,7 +454,7 @@
             {:else if alcance?.empresa && !scopedBranch}
               <section class="catalog-optional" aria-label="Sucursales">
                 <h2>Sucursales de {alcance.empresa.nombre}</h2>
-                <CoberturaSucursales empresaId={alcance.empresa.id} context={contextId || undefined} bind:values={companyCoverage} onbusy={(value) => coverageBusy = value} />
+                <CoberturaSucursales empresaId={alcance.empresa.id} companyPrice={price} companyTags={tags} context={contextId || undefined} bind:values={companyCoverage} onbusy={(value) => coverageBusy = value} />
               </section>
             {:else if scopedBranch}
               <p>Sucursal asignada: {scopedBranch.nombre}</p>
@@ -658,8 +659,7 @@
   {#if pendingAssignments.length}
     <section class="assignment-group" aria-label="Configuración por empresa">
       <h2>Precios y etiquetas por empresa</h2>
-      <div class="assignment-price-table">
-        <table aria-label="Precio y etiquetas por empresa">
+      <WorkspaceTable label="Precio y etiquetas por empresa">
           <thead><tr><th scope="col">Empresa</th><th scope="col">Precio (MXN) <span class="required-mark" aria-hidden="true">*</span></th><th scope="col">Etiquetas</th></tr></thead>
           <tbody>
             {#each pendingAssignments as row (row.empresaId)}
@@ -670,15 +670,14 @@
               </tr>
             {/each}
           </tbody>
-        </table>
-      </div>
+      </WorkspaceTable>
     </section>
     <section class="assignment-group" aria-label="Cobertura por sucursal">
       <h2>Sucursales por empresa</h2>
       {#each pendingAssignments as row (row.empresaId)}
         <article class="assignment-branches">
           <header><h3>{row.empresa}</h3><small>{row.sucursales.filter((branch) => branch.activa).length} seleccionadas</small></header>
-          <CoberturaSucursales empresaId={row.empresaId} bind:values={row.sucursales} onbusy={(value) => row.loading = value} />
+          <CoberturaSucursales empresaId={row.empresaId} companyPrice={row.precio} companyTags={row.tags} bind:values={row.sucursales} onbusy={(value) => row.loading = value} />
         </article>
       {/each}
     </section>
@@ -701,7 +700,7 @@
       <TagsField bind:value={assignmentTags} label="Etiquetas de empresa" />
     {/if}
     {#if !scopedBranch && empresaId}{#key empresaId}
-      <CoberturaSucursales {empresaId} context={contextId || undefined} saved={assignment?.sucursales} bind:values={companyCoverage} onbusy={(value) => coverageBusy = value}
+      <CoberturaSucursales {empresaId} companyPrice={assignmentPrice} companyTags={assignmentTags} context={contextId || undefined} saved={assignment?.sucursales} bind:values={companyCoverage} onbusy={(value) => coverageBusy = value}
         onhistory={assignment ? (branch) => { if (item && assignment) void openHistory(item, assignment, 0, { id: branch.sucursalId, name: branch.nombre }); } : undefined} />
     {/key}{/if}
     <footer><button type="button" disabled={saving} onclick={() => assignmentEditor = false}>Cancelar</button><button class="admin-primary" disabled={saving || coverageBusy || !empresaId}>Guardar asignación</button></footer>

@@ -40,7 +40,8 @@ record EtiquetaVista(String nombre, long registros) {}
 
 record DatosSucursal(@NotBlank @Size(max = 160) String nombre, @NotBlank @Size(max = 80) String pais,
         @NotBlank @Size(max = 100) String estado, @Size(max = 250) String direccion) {}
-record SucursalVista(UUID id, UUID empresaId, String nombre, String pais, String estado, String direccion, boolean activa) {}
+record SucursalVista(UUID id, UUID empresaId, String nombre, String pais, String estado, String direccion,
+                     boolean activa, String tipoEstablecimiento) {}
 record DatosCobertura(@NotNull UUID sucursalId, @NotNull Boolean activa,
         @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal precio,
         @Size(max = 20) Set<@NotBlank @Size(max = 48) String> etiquetas) {}

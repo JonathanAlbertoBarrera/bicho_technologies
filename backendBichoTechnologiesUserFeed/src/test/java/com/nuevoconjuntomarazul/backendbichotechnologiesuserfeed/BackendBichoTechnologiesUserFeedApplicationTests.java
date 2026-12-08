@@ -298,6 +298,59 @@ class BackendBichoTechnologiesUserFeedApplicationTests {
         assertEquals(0, json.readTree(admin.get("/api/catalogo/" + id + "/asignaciones").body()).path("data").size());
     }
 
+    @Test
+    void catalogosDelSistemaYAltaMultipleDeSucursales() throws Exception {
+        var admin = new Browser();
+        assertEquals(200, admin.post("login", credentials("admin@example.test", "IntegrationOnly!")).statusCode());
+        var encuestado = registered(address());
+        String establecimientos = "/api/catalogos-sistema/tipo_establecimiento";
+        String preguntas = "/api/catalogos-sistema/tipo_pregunta";
+        assertEquals(403, encuestado.get(establecimientos).statusCode());
+        assertEquals(403, encuestado.get("/api/empresas/tipos-establecimiento").statusCode());
+        var iniciales = json.readTree(admin.get("/api/empresas/tipos-establecimiento").body()).path("data");
+        assertTrue(iniciales.toString().contains("Salón de eventos"));
+        assertTrue(admin.get(preguntas).body().contains("SELECCION_MULTIPLE"));
+
+        String giro = "Establecimiento " + UUID.randomUUID();
+        String tipo = id(admin.write(establecimientos, "POST", "{\"nombre\":\"" + giro + "\"}"), 201);
+        assertEquals(409, admin.write(establecimientos, "POST", "{\"nombre\":\"" + giro.toUpperCase(java.util.Locale.ROOT) + "\"}").statusCode());
+        String formato = id(admin.write(preguntas, "POST", "{\"nombre\":\"" + giro + "\",\"formato\":\"PRECIO\"}"), 201);
+        assertEquals(200, admin.write(preguntas + "/" + formato, "PUT",
+                "{\"nombre\":\"" + giro + "\",\"formato\":\"NUMERO\"}").statusCode());
+        assertEquals(404, admin.write(establecimientos + "/" + formato + "/estado", "PATCH", "{\"activo\":false}").statusCode());
+
+        String nombre = "Cadena múltiple " + UUID.randomUUID();
+        String alta = """
+                {"nombre":"%s","tipoEstablecimientoId":"%s","sucursales":[
+                  {"pais":"México","estado":"Jalisco"},
+                  {"pais":"México","estado":"Colima"}
+                ]}
+                """.formatted(nombre, tipo);
+        assertEquals(400, admin.write("/api/empresas/alta", "POST", alta.replace(tipo, formato)).statusCode());
+        String empresa = id(admin.write("/api/empresas/alta", "POST", alta), 201);
+        assertEquals(200, admin.write(establecimientos + "/" + tipo + "/estado", "PATCH", "{\"activo\":false}").statusCode());
+        assertFalse(admin.get("/api/empresas/tipos-establecimiento").body().contains(tipo));
+        assertEquals(400, admin.write("/api/empresas/alta", "POST", alta).statusCode());
+
+        var sucursales = json.readTree(admin.get("/api/empresas/" + empresa + "/sucursales").body()).path("data");
+        assertEquals(2, sucursales.size());
+        for (int i = 0; i < 2; i++) {
+            assertEquals(nombre + " - sucursal " + (i + 1), sucursales.get(i).path("nombre").asText());
+            assertEquals(giro, sucursales.get(i).path("tipoEstablecimiento").asText());
+        }
+
+        String rollback = nombre + " rollback";
+        String duplicadas = """
+                {"nombre":"%s","tipoEstablecimientoId":"%s","sucursales":[
+                  {"nombre":"Centro","pais":"México","estado":"Jalisco"},
+                  {"nombre":"centro","pais":"México","estado":"Colima"}
+                ]}
+                """.formatted(rollback, tipo);
+        assertEquals(200, admin.write(establecimientos + "/" + tipo + "/estado", "PATCH", "{\"activo\":true}").statusCode());
+        assertEquals(409, admin.write("/api/empresas/alta", "POST", duplicadas).statusCode());
+        assertFalse(admin.get("/api/empresas").body().contains(rollback));
+    }
+
     private String crearSucursal(Browser admin, String empresa, String nombre) throws Exception {
         return id(admin.write("/api/empresas/" + empresa + "/sucursales", "POST",
                 "{\"nombre\":\"" + nombre + "\",\"pais\":\"México\",\"estado\":\"Jalisco\"}"), 201);

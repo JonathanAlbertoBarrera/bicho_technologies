@@ -1,3 +1,7 @@
+export function canOpenSystemCatalogs(permissions: string[]) {
+  return permissions.includes('sidebar.catalogossistema') && permissions.includes('CATALOGOS_SISTEMA_LISTAR');
+}
+
 export const companyNavigation = 'sidebar.empresa';
 export const accessNavigation = 'sidebar.gestionpermisos';
 

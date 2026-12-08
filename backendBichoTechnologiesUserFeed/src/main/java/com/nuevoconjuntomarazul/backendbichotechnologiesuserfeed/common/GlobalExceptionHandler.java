@@ -31,6 +31,8 @@ class GlobalExceptionHandler {
                     return failure(HttpStatus.CONFLICT, "Ya existe una empresa con ese nombre.");
                 if ("empresa_sucursal_nombre_idx".equals(violation.getConstraintName()))
                     return failure(HttpStatus.CONFLICT, "Ya existe una sucursal con ese nombre en la empresa.");
+                if ("ux_catalogo_sistema_nombre".equals(violation.getConstraintName()))
+                    return failure(HttpStatus.CONFLICT, "Ya existe un registro con ese nombre en el catálogo.");
                 if ("catalogo_nombre_unico_idx".equals(violation.getConstraintName()))
                     return failure(HttpStatus.CONFLICT, "Ya existe un producto o servicio con ese nombre.");
             }

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { AuthError, sessionRequest } from '../auth/client';
+  import WorkspaceTable from '../common/components/WorkspaceTable.svelte';
   import DirectoryTable from '../common/components/DirectoryTable.svelte';
   import PageNavigation from '../common/components/PageNavigation.svelte';
   import WorkspaceSearch from '../auth/WorkspaceSearch.svelte';
-  import mascot from '../../assets/bichoTecMascota.webp';
+  import WorkspaceReceipt from '../auth/WorkspaceReceipt.svelte';
+  import StatusSwitch from '../auth/StatusSwitch.svelte';
   import SucursalesPanel from './SucursalesPanel.svelte';
   import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import WorkspaceIcon from '../auth/WorkspaceIcon.svelte';
@@ -13,7 +15,7 @@
   import './companies.css';
 
   let { grants }: { grants: string[] } = $props();
-  interface Summary { id: string; nombre: string; activa: boolean }
+  interface Summary { id: string; nombre: string; activa: boolean; tipoEstablecimientoId?: string | null }
   interface Empresa extends Summary { createdAt: string; updatedAt: string }
   interface Page { items: Summary[]; page: number; hasNext: boolean; totalPages: number }
   type Panel = 'create' | 'edit' | 'detail';
@@ -31,21 +33,65 @@
   let loaded = $state(false);
   let busy = $state(false);
   let saving = $state(false);
-  let editConfirmation = $state<{ id: string; before: string; after: string }>();
+  let editConfirmation = $state<{ id: string; before: string; after: string; beforeType: string; typeId: string }>();
   let receipt = $state<{ title: string; name: string }>();
 
-  $effect(() => {
-    if (!receipt) return;
-    const timeout = setTimeout(() => { receipt = undefined; }, 5000);
-    return () => clearTimeout(timeout);
-  });
   let updating = $state('');
   let feedback = $state<{ text: string; error: boolean }>();
   let panel = $state<Panel>();
   let branchCompany = $state<Summary>();
   let company = $state<Summary | Empresa>();
   let name = $state('');
-  let firstBranch = $state({ nombre: '', pais: '', estado: '', direccion: '' });
+  let branchKey = 0;
+  const emptyBranch = () => ({ key: ++branchKey, nombre: '', pais: '', estado: '', direccion: '' });
+  let branches = $state([emptyBranch()]);
+  let typeId = $state('');
+  let types = $state<{ id: string; nombre: string }[]>([]);
+  let typesLoading = $state(false);
+  let typesError = $state('');
+  const requiredMark = '*';
+
+  async function loadTypes() {
+    if (typesLoading) return;
+    typesError = '';
+    typesLoading = true;
+    try {
+      types = await sessionRequest<typeof types>(base + '/tipos-establecimiento');
+    } catch (error) {
+      typesError = failure(error);
+    } finally {
+      typesLoading = false;
+    }
+  }
+
+  const branchNames = $derived.by(() => {
+    const companyName = name.trim();
+    const used = new Set<string>();
+    let sequence = 1;
+    return branches.map((row) => {
+      const custom = row.nombre.trim();
+      let proposed = custom;
+      if (companyName && (!custom || custom.toLowerCase() === companyName.toLowerCase())) {
+        do {
+          const suffix = ' - sucursal ' + sequence++;
+          proposed = companyName.slice(0, 160 - suffix.length).trimEnd() + suffix;
+        } while (used.has(proposed.toLowerCase()));
+      }
+      used.add(proposed.toLowerCase());
+      return proposed;
+    });
+  });
+
+  async function addBranch() {
+    const branch = emptyBranch();
+    branches.push(branch);
+    await tick();
+    document.getElementById('new-branch-' + branch.key)?.focus();
+  }
+
+  function typeName(id?: string | null) {
+    return id ? types.find((type) => type.id === id)?.nombre ?? 'Tipo actual (inactivo)' : 'Sin clasificar';
+  }
   let panelError = $state('');
   let detailLoading = $state(false);
   let drawer = $state<HTMLDialogElement>();
@@ -101,10 +147,12 @@
     openButton = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     company = source;
     name = source?.nombre ?? '';
+    typeId = source?.tipoEstablecimientoId ?? '';
+    if (mode !== 'detail') void loadTypes();
     panelError = '';
     detailLoading = Boolean(source && consultar);
     panel = mode;
-    if (mode === 'create') { firstBranch = { nombre: '', pais: '', estado: '', direccion: '' }; drawer?.close(); return; }
+    if (mode === 'create') { branches = [emptyBranch()]; drawer?.close(); return; }
     if (mode === 'edit') {
       if (!drawer?.open) syncDrawer();
       await tick();
@@ -115,6 +163,7 @@
       const result = await sessionRequest<Empresa>(base + '/' + source.id);
       if (current === version) {
         if (name === source.nombre) name = result.nombre;
+        if (typeId === (source.tipoEstablecimientoId ?? '')) typeId = result.tipoEstablecimientoId ?? '';
         company = result;
       }
     } catch (error) {
@@ -136,32 +185,35 @@
     event.preventDefault();
     const nextName = name.trim();
     if (saving || busy || updating || !nextName) return;
-    if (panel === 'create') void persist(nextName);
-    else if (panel === 'edit' && company && nextName !== company.nombre) {
+    if (panel === 'create' && typeId) void persist(nextName);
+    else if (panel === 'edit' && company && (nextName !== company.nombre || typeId !== (company.tipoEstablecimientoId ?? ''))) {
       panelError = '';
-      editConfirmation = { id: company.id, before: company.nombre, after: nextName };
+      editConfirmation = { id: company.id, before: company.nombre, after: nextName, beforeType: typeName(company.tipoEstablecimientoId), typeId };
     }
   }
 
   async function confirmEdit() {
     if (!editConfirmation) return;
-    const { id, after } = editConfirmation;
-    await persist(after, id);
+    const { id, after, typeId: nextType } = editConfirmation;
+    await persist(after, id, nextType);
   }
 
-  async function persist(nextName: string, id?: string) {
+  async function persist(nextName: string, id?: string, nextType = typeId) {
     if (saving) return;
     saving = true;
     panelError = '';
     feedback = undefined;
     try {
-      const record = await sessionRequest<Empresa>(id ? base + '/' + id : base + '/alta', id ? 'PUT' : 'POST', id ? { nombre: nextName } : { nombre: nextName, sucursal: firstBranch });
+      const record = await sessionRequest<Empresa>(id ? base + '/' + id : base + '/alta', id ? 'PUT' : 'POST', id ? { nombre: nextName, tipoEstablecimientoId: nextType || null } : {
+        nombre: nextName, tipoEstablecimientoId: nextType,
+        sucursales: branches.map(({ nombre, pais, estado, direccion }) => ({ nombre, pais, estado, direccion })),
+      });
       listing.items = listing.items.map((item) => item.id === record.id ? record : item);
       saving = false;
       editConfirmation = undefined;
       closePanel();
       await tick();
-      receipt = { title: id ? 'Cambios guardados' : 'Empresa y sucursal registradas', name: record.nombre };
+      receipt = { title: id ? 'Cambios guardados' : 'Empresa y sucursales registradas', name: record.nombre };
       await load(id ? listing.page : 0);
     } catch (error) {
       editConfirmation = undefined;
@@ -256,8 +308,8 @@
                   </div></td>
                     <td><div class="company-status" class:active={row.activa}>
                     {#if cambiar}
-                      <button class="company-switch" type="button" role="switch" aria-checked={row.activa} aria-label={'Empresa activa: ' + row.nombre}
-                        disabled={busy || saving || !!updating} onclick={() => requestStatus(row)}><span></span></button>
+                      <StatusSwitch active={row.activa} label={'Empresa activa: ' + row.nombre}
+                        disabled={busy || saving || !!updating} onclick={() => requestStatus(row)} />
                     {:else}<span class="company-status-dot"></span>{/if}
                     <span>{updating === row.id ? 'Guardando…' : row.activa ? 'Activa' : 'Inactiva'}</span>
                   </div></td>
@@ -296,16 +348,9 @@
           <form onsubmit={save}>
               <label for="company-name">Nombre de la empresa <span class="required-mark" aria-hidden="true">*</span></label>
               <input id="company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
-    <fieldset class="first-branch"><legend>Primera sucursal</legend>
-      <label>Nombre de la sucursal (opcional)<input bind:value={firstBranch.nombre} maxlength="160" placeholder={name.trim() ? name.trim() + ' - sucursal 1' : 'Se usa el nombre de la empresa'} disabled={saving} /></label>
-      <div class="first-branch-location">
-        <label><span>País <span class="required-mark" aria-hidden="true">*</span></span><input bind:value={firstBranch.pais} maxlength="80" required disabled={saving} /></label>
-        <label><span>Estado o provincia <span class="required-mark" aria-hidden="true">*</span></span><input bind:value={firstBranch.estado} maxlength="100" required disabled={saving} /></label>
-      </div>
-      <label>Dirección (opcional)<input bind:value={firstBranch.direccion} maxlength="250" disabled={saving} /></label>
-    </fieldset>
+              {@render establishmentField(false)}
               <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
-              <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || name.trim() === company?.nombre}>{saving ? 'Guardando…' : 'Guardar cambios'}</button></footer>
+              <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || (name.trim() === company?.nombre && typeId === (company?.tipoEstablecimientoId ?? ''))}>{saving ? 'Guardando…' : 'Guardar cambios'}</button></footer>
           </form>
           {#if detailLoading}<Spinner size={29} mensaje="Cargando detalles…" />
           {:else if consultar && company && 'createdAt' in company}
@@ -332,13 +377,55 @@
 </section>
 {/if}
 
-<WorkspaceModal open={panel === 'create'} title="Nueva empresa" busy={saving} onclose={closePanel}>
-  <form class="workspace-modal-form" onsubmit={save}>
+{#snippet establishmentField(required: boolean)}
+  <label class="company-type-field">
+    <span>Tipo de establecimiento {#if required}<span class="required-mark" aria-hidden="true">{requiredMark}</span>{/if}</span>
+    <select bind:value={typeId} {required} disabled={saving || typesLoading || !!typesError}>
+      <option value="" disabled>Selecciona un tipo</option>
+      {#if company?.tipoEstablecimientoId && !types.some((type) => type.id === company?.tipoEstablecimientoId)}
+        <option value={company.tipoEstablecimientoId}>Tipo actual (inactivo)</option>
+      {/if}
+      {#each types as type (type.id)}<option value={type.id}>{type.nombre}</option>{/each}
+    </select>
+  </label>
+  {#if typesLoading}<small role="status">Cargando tipos de establecimiento…</small>
+  {:else if typesError}<p role="alert">{typesError} <button type="button" onclick={loadTypes}>Reintentar</button></p>
+  {:else if !types.length}<small>Hace falta un tipo activo en Catálogos del sistema.</small>{/if}
+{/snippet}
+
+<WorkspaceModal open={panel === 'create'} title="Nueva empresa" busy={saving} table onclose={closePanel}>
+  <form class="workspace-modal-form company-create" onsubmit={save}>
     {#if panelError}<p class="admin-feedback failed" role="alert">{panelError}</p>{/if}
-    <label for="new-company-name">Nombre de la empresa <span class="required-mark" aria-hidden="true">*</span></label>
-    <input id="new-company-name" bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
+    <div class="company-create-fields">
+      <label><span>Nombre de la empresa <span class="required-mark" aria-hidden="true">{requiredMark}</span></span>
+        <input bind:value={name} required maxlength="160" placeholder="Ej. Mercado del Centro" disabled={saving} />
+      </label>
+      <div>{@render establishmentField(true)}</div>
+    </div>
+    <section class="company-branches-editor" aria-labelledby="create-branches-heading">
+      <div class="company-branches-heading">
+        <div><h3 id="create-branches-heading">Sucursales</h3><p>Todas heredan el tipo de establecimiento de la empresa.</p></div>
+        <button type="button" disabled={saving || branches.length >= 100} onclick={addBranch}><WorkspaceIcon name="add" size={17} /> Agregar sucursal</button>
+      </div>
+      <WorkspaceTable label="Sucursales de la nueva empresa" layout="branches">
+        <colgroup><col class="branch-index" /><col /><col class="branch-location" /><col class="branch-location" /><col />{#if branches.length > 1}<col class="branch-action" />{/if}</colgroup>
+        <thead><tr><th scope="col">#</th><th scope="col">Sucursal</th><th scope="col">País <span class="required-mark">*</span></th><th scope="col">Estado <span class="required-mark">*</span></th><th scope="col">Dirección <small>Opcional</small></th>{#if branches.length > 1}<th scope="col">Quitar</th>{/if}</tr></thead>
+        <tbody>
+          {#each branches as row, index (row.key)}
+            <tr>
+              <th scope="row">{index + 1}</th>
+              <td><input id={'new-branch-' + row.key} aria-label={'Nombre de sucursal ' + (index + 1)} value={row.nombre || branchNames[index]} onfocus={(event) => event.currentTarget.select()} placeholder={'Sucursal ' + (index + 1)} oninput={(event) => row.nombre = event.currentTarget.value} maxlength="160" disabled={saving} /></td>
+              <td><input aria-label={'País de sucursal ' + (index + 1)} bind:value={row.pais} placeholder="Ej. México" maxlength="80" required disabled={saving} /></td>
+              <td><input aria-label={'Estado de sucursal ' + (index + 1)} bind:value={row.estado} placeholder="Ej. Jalisco" maxlength="100" required disabled={saving} /></td>
+              <td><input aria-label={'Dirección de sucursal ' + (index + 1)} bind:value={row.direccion} maxlength="250" disabled={saving} /></td>
+              {#if branches.length > 1}<td><button type="button" class="admin-icon-button" aria-label={'Quitar sucursal ' + (index + 1)} disabled={saving} onclick={() => branches = branches.filter((branch) => branch.key !== row.key)}><WorkspaceIcon name="close" size={17} /></button></td>{/if}
+            </tr>
+          {/each}
+        </tbody>
+      </WorkspaceTable>
+    </section>
     <footer><button type="button" disabled={saving} onclick={closePanel}>Cancelar</button>
-    <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim()}>{saving ? 'Guardando…' : 'Registrar empresa'}</button></footer>
+    <button class="admin-primary" disabled={saving || busy || !!updating || !name.trim() || !typeId}>{saving ? 'Guardando…' : 'Registrar empresa'}</button></footer>
   </form>
 </WorkspaceModal>
 
@@ -358,8 +445,8 @@
   {#if editConfirmation}
     <div class="workspace-modal-form">
       <dl class="company-change">
-        <div><dt>Nombre actual</dt><dd>{editConfirmation.before}</dd></div>
-        <div class="company-change-next"><dt>Nombre nuevo</dt><dd>{editConfirmation.after}</dd></div>
+        <div><dt>Actual</dt><dd>{editConfirmation.before}</dd><dd>{editConfirmation.beforeType}</dd></div>
+        <div class="company-change-next"><dt>Propuesto</dt><dd>{editConfirmation.after}</dd><dd>{typeName(editConfirmation.typeId)}</dd></div>
       </dl>
       <footer><button type="button" disabled={saving} onclick={() => editConfirmation = undefined}>Cancelar</button>
       <button type="button" class="admin-primary" disabled={saving} onclick={confirmEdit}>{saving ? 'Guardando…' : 'Confirmar cambios'}</button></footer>
@@ -367,17 +454,4 @@
   {/if}
 </WorkspaceModal>
 
-<div class="company-receipt-anchor">
-  <div role="status" aria-atomic="true">
-    {#if receipt}
-      <div class="company-receipt">
-        <div class="company-receipt-art" aria-hidden="true">
-          <img src={mascot} width="42" height="42" alt="" />
-          <svg class="company-receipt-check" viewBox="0 0 24 24" width="21" height="21" fill="none"><path d="m6 12 4 4 8-8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
-        <div class="company-receipt-message"><strong>{receipt.title}</strong><span>{receipt.name}</span></div>
-        <button type="button" aria-label="Cerrar aviso" onclick={() => receipt = undefined}><WorkspaceIcon name="close" size={17} /></button>
-      </div>
-    {/if}
-  </div>
-</div>
+<WorkspaceReceipt {receipt} onclose={() => receipt = undefined} />

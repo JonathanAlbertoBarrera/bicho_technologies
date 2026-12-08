@@ -16,12 +16,13 @@ public class Sucursales {
     public Sucursales(EntityManager em) { this.em = em; }
 
     List<SucursalVista> listar(UUID empresaId) {
+        var tipo = tipoEstablecimiento(empresaId);
         return em.createQuery("from Sucursal s where s.empresaId = :id order by s.nombre, s.id", Sucursal.class)
-                .setParameter("id", empresaId).getResultList().stream().map(Sucursales::vista).toList();
+                .setParameter("id", empresaId).getResultList().stream().map(sucursal -> vista(sucursal, tipo)).toList();
     }
 
     @Transactional
-    public void crearPrimera(UUID empresaId, String nombre, String pais, String estado, String direccion) {
+    public void crearEnAlta(UUID empresaId, String nombre, String pais, String estado, String direccion) {
         guardar(empresaId, null, new DatosSucursal(nombre, pais, estado, direccion));
     }
 
@@ -67,8 +68,19 @@ public class Sucursales {
                 .setParameter("empresa", empresa).setParameter("id", id).setParameter("nombre", nombre).getSingleResult() > 0;
     }
 
-    static SucursalVista vista(Sucursal s) {
-        return new SucursalVista(s.id, s.empresaId, s.nombre, s.pais, s.estado, s.direccion, s.activa);
+    SucursalVista vista(Sucursal sucursal) {
+        return vista(sucursal, tipoEstablecimiento(sucursal.empresaId));
+    }
+
+    private static SucursalVista vista(Sucursal s, String tipo) {
+        return new SucursalVista(s.id, s.empresaId, s.nombre, s.pais, s.estado, s.direccion, s.activa, tipo);
+    }
+
+    private String tipoEstablecimiento(UUID empresaId) {
+        return em.createQuery("""
+                select t.nombre from Empresa e join EntradaCatalogo t on t.id = e.tipoEstablecimientoId
+                where e.id = :id
+                """, String.class).setParameter("id", empresaId).getResultList().stream().findFirst().orElse(null);
     }
 
     private static ResponseStatusException noEncontrada() {

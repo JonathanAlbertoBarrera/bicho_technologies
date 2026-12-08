@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Profile } from './client';
-  import { canOpenAccess, canOpenCatalog, canOpenCompanies } from './adminNavigation';
+  import { canOpenAccess, canOpenCatalog, canOpenCompanies, canOpenSystemCatalogs } from './adminNavigation';
+  import SystemCatalogPanel from '../catalogossistema/SystemCatalogPanel.svelte';
   import CatalogoPanel from '../catalogo/CatalogoPanel.svelte';
   import IdentityPanel from './IdentityPanel.svelte';
   import CompanyPanel from '../empresas/CompanyPanel.svelte';
@@ -20,10 +21,11 @@
   const access = $derived(canOpenAccess(profile.permissions));
   let collapsed = $state(false);
   const catalog = $derived(canOpenCatalog(profile.permissions));
-  let selection = $state<'companies' | 'access' | 'catalog'>('companies');
+  const systemCatalogs = $derived(canOpenSystemCatalogs(profile.permissions));
+  let selection = $state<'companies' | 'access' | 'catalog' | 'systemCatalogs'>('companies');
   const active = $derived(
-    (selection === 'companies' && companies) || (selection === 'access' && access) || (selection === 'catalog' && catalog)
-      ? selection : companies ? 'companies' : catalog ? 'catalog' : 'access'
+    (selection === 'companies' && companies) || (selection === 'access' && access) || (selection === 'catalog' && catalog) || (selection === 'systemCatalogs' && systemCatalogs)
+      ? selection : companies ? 'companies' : catalog ? 'catalog' : systemCatalogs ? 'systemCatalogs' : 'access'
   );
 
   onMount(() => {
@@ -57,6 +59,9 @@
     {#if catalog}
       <button aria-current={active === 'catalog' ? 'page' : undefined} onclick={() => navigate('catalog')} aria-label="Productos y servicios" title="Productos y servicios"><WorkspaceIcon name="catalog" /> <span>Productos y servicios</span></button>
     {/if}
+    {#if systemCatalogs}
+      <button aria-current={active === 'systemCatalogs' ? 'page' : undefined} onclick={() => navigate('systemCatalogs')} aria-label="Catálogos del sistema" title="Catálogos del sistema"><WorkspaceIcon name="system-catalogs" /> <span>Catálogos del sistema</span></button>
+    {/if}
     {#if access}
       <button aria-current={active === 'access' ? 'page' : undefined} onclick={() => navigate('access')} aria-label="Gestión de permisos" title="Gestión de permisos"><WorkspaceIcon name="access" /> <span>Gestión de permisos</span></button>
     {/if}
@@ -87,7 +92,7 @@
   <div class="admin-stage">
     <header class="admin-topbar">
       <button class="admin-menu admin-icon-button" aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="admin-drawer" onclick={() => drawer.showModal()}><WorkspaceIcon name="menu" /></button>
-      <span class="admin-location">{active === 'companies' ? 'Empresas y sucursales' : active === 'catalog' ? 'Productos y servicios' : 'Gestión de permisos'}</span>
+      <span class="admin-location">{active === 'companies' ? 'Empresas y sucursales' : active === 'catalog' ? 'Productos y servicios' : active === 'systemCatalogs' ? 'Catálogos del sistema' : 'Gestión de permisos'}</span>
       <ThemePicker {theme} onchange={setTheme} />
     </header>
     <div class="admin-content" tabindex="-1" bind:this={heading}>
@@ -96,6 +101,8 @@
         <CompanyPanel grants={profile.permissions} />
       {:else if active === 'catalog'}
         <CatalogoPanel />
+      {:else if active === 'systemCatalogs'}
+        <SystemCatalogPanel grants={profile.permissions} />
       {:else if access}
         <IdentityPanel />
       {/if}

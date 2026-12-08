@@ -4,6 +4,7 @@ const groups = [
   { name: 'Navegación', match: /^SIDEBAR[._]/ },
   { name: 'Estudios de mercado', match: /^(?:ESTUDIOS?|INVESTIGACIONES?|INVESTIGACION)_/ },
   { name: 'Productos y servicios', match: /^(CATALOGO|PRODUCTOS?|SERVICIOS?)_/ },
+  { name: 'Catálogos del sistema', match: /^CATALOGOS_SISTEMA_/ },
   { name: 'Encuestas', match: /^ENCUESTAS?_/ },
 ];
 
@@ -12,6 +13,11 @@ const labels: Record<string, string> = {
   'sidebar.empresa': 'Mostrar Empresas y sucursales en el menú',
   'sidebar.gestionpermisos': 'Mostrar Gestión de permisos en el menú',
   'sidebar.catalogo': 'Mostrar Productos y servicios en el menú',
+  'sidebar.catalogossistema': 'Mostrar Catálogos del sistema en el menú',
+  CATALOGOS_SISTEMA_LISTAR: 'Consultar los catálogos del sistema',
+  CATALOGOS_SISTEMA_CREAR: 'Crear registros en los catálogos del sistema',
+  CATALOGOS_SISTEMA_EDITAR: 'Editar registros de los catálogos del sistema',
+  CATALOGOS_SISTEMA_CAMBIAR_ESTATUS: 'Activar o desactivar registros de los catálogos del sistema',
   CATALOGO_GESTIONAR: 'Gestionar el catálogo y las asignaciones de todas las empresas',
   CATALOGO_EMPRESA: 'Consultar el catálogo y gestionar las asignaciones de la empresa vinculada',
   EMPRESA_LISTAR: 'Ver el directorio de empresas',

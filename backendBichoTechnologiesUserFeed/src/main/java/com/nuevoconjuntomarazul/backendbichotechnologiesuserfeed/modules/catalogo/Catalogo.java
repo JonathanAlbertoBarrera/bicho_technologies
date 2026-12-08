@@ -37,7 +37,7 @@ class Catalogo {
     AlcanceCatalogo alcance(Authentication auth) {
         if (general(auth)) return new AlcanceCatalogo(true, null, null, null, List.of());
         var contextos = accesos.registros(cuenta(auth)).stream().map(v -> new ContextoCatalogo(v.id, empresa(v.empresaId),
-                v.sucursalId == null ? null : Sucursales.vista(sucursales.encontrar(v.empresaId, v.sucursalId)))).toList();
+                v.sucursalId == null ? null : sucursales.vista(sucursales.encontrar(v.empresaId, v.sucursalId)))).toList();
         String solicitado = request.getParameter("contexto");
         ContextoCatalogo actual;
         if (solicitado != null && !solicitado.isBlank()) {

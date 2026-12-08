@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { sessionRequest, AuthError } from '../auth/client';
+  import StatusSwitch from '../auth/StatusSwitch.svelte';
+  import WorkspaceReceipt from '../auth/WorkspaceReceipt.svelte';
   import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import DirectoryTable from '../common/components/DirectoryTable.svelte';
   import PageNavigation from '../common/components/PageNavigation.svelte';
@@ -18,12 +20,12 @@
   let busy = $state(false);
   let error = $state('');
   let page = $state(0);
-  let announcement = $state('');
+  let receipt = $state<{ title: string; name: string }>();
   const count = $derived(Math.ceil(records.length / 10));
 
   async function perform(work: () => Promise<void>) {
     if (busy) return;
-    busy = true; error = ''; announcement = '';
+    busy = true; error = ''; receipt = undefined;
     try { await work(); }
     catch (e) { error = e instanceof AuthError ? e.message : 'No se pudo conectar con la API.'; }
     finally { busy = false; }
@@ -48,7 +50,7 @@
       const row = await sessionRequest<Sucursal>(editing ? url + '/' + editing.id : url, editing ? 'PUT' : 'POST', draft);
       active = false;
       await load();
-      announcement = 'Se guardó ' + row.nombre;
+      receipt = { title: editing ? 'Cambios guardados' : 'Sucursal registrada', name: row.nombre };
     });
   }
 
@@ -56,10 +58,10 @@
     const row = changing;
     if (!row) return;
     void perform(async () => {
-      await sessionRequest(url + '/' + row.id + '/estado', 'PATCH', { activo: !row.activa });
+      const updated = await sessionRequest<Sucursal>(url + '/' + row.id + '/estado', 'PATCH', { activo: !row.activa });
+      records = records.map((record) => record.id === updated.id ? updated : record);
       changing = undefined;
-      await load();
-      announcement = 'Estado actualizado';
+      receipt = { title: updated.activa ? 'Sucursal activada' : 'Sucursal desactivada', name: updated.nombre };
     });
   }
 
@@ -69,21 +71,25 @@
 <section class="branch-directory" aria-labelledby="branch-title">
   <button class="branch-back" disabled={busy} onclick={back}>← Volver a Empresas y sucursales</button>
   <header class="workspace-heading">
-    <div><h1 id="branch-title">Sucursales</h1><p>{nombre}</p></div>
+    <div><h1 id="branch-title">Sucursales</h1><p>{nombre}{#if records[0]?.tipoEstablecimiento} · {records[0].tipoEstablecimiento}{/if}</p></div>
     {#if editar}<button class="admin-primary" disabled={busy} onclick={() => open()}>＋ Nueva sucursal</button>{/if}
   </header>
-  {#if announcement}<p class="admin-feedback" role="status">{announcement}</p>{/if}
   {#if error && !active && !changing}<p class="admin-feedback failed" role="alert">{error}</p>{/if}
   {#if busy && !records.length}<p role="status">Cargando sucursales…</p>
   {:else if records.length}
     <DirectoryTable label="Sucursales" rows={records.slice(page * 10, (page + 1) * 10)} key={(row) => row.id}
-      columns={[{ label: 'Sucursal y ubicación' }, { label: 'Estado', size: 'state' }, { label: 'Acciones', size: 'wide-action' }]}>
+      columns={[{ label: 'Sucursal y ubicación' }, ...(editar ? [{ label: 'Acciones', size: 'action' as const }] : []), { label: 'Estado', size: 'state' }]}>
       {#snippet cells(row)}
         <th scope="row"><div class="identity-record"><strong>{row.nombre}</strong><small>{row.estado}, {row.pais}</small>{#if row.direccion}<small>{row.direccion}</small>{/if}</div></th>
-        <td><span class="admin-pill" class:on={row.activa}>{row.activa ? 'Activa' : 'Inactiva'}</span></td>
-        <td><div class="branch-actions">
-          {#if editar}<button class="directory-action" disabled={busy} onclick={() => open(row)}>Modificar</button>{/if}
-          {#if cambiar}<button class="directory-action" disabled={busy} onclick={() => { error = ''; changing = row; }}>{row.activa ? 'Desactivar' : 'Reactivar'}</button>{/if}
+        {#if editar}<td><button class="directory-action" disabled={busy} onclick={() => open(row)}>Modificar</button></td>{/if}
+        <td><div class="branch-status">
+          {#if cambiar}
+            <StatusSwitch active={row.activa} label={'Sucursal activa: ' + row.nombre} disabled={busy}
+              onclick={() => { error = ''; changing = row; }} />
+            <span aria-hidden="true">{row.activa ? 'Activa' : 'Inactiva'}</span>
+          {:else}
+            <span class="admin-pill" class:on={row.activa}>{row.activa ? 'Activa' : 'Inactiva'}</span>
+          {/if}
         </div></td>
       {/snippet}
     </DirectoryTable>
@@ -104,18 +110,21 @@
   </form>
 </WorkspaceModal>
 
-<WorkspaceModal open={!!changing} title="Cambiar estado de la sucursal" {busy} onclose={() => changing = undefined}>
+<WorkspaceModal open={!!changing} title={changing?.activa ? 'Desactivar sucursal' : 'Activar sucursal'} {busy} onclose={() => changing = undefined}>
   <div class="workspace-modal-form">
     {#if error}<p class="admin-feedback failed" role="alert">{error}</p>{/if}
     <p>{changing?.nombre} quedará {changing?.activa ? 'inactiva' : 'activa'}.</p>
-    <footer><button type="button" disabled={busy} onclick={() => changing = undefined}>Cancelar</button><button class="admin-primary" disabled={busy} onclick={setStatus}>Confirmar</button></footer>
+    <footer><button type="button" disabled={busy} onclick={() => changing = undefined}>Cancelar</button><button class="admin-primary" disabled={busy} onclick={setStatus}>{changing?.activa ? 'Desactivar' : 'Activar'}</button></footer>
   </div>
 </WorkspaceModal>
+
+<WorkspaceReceipt {receipt} onclose={() => receipt = undefined} />
 
 <style>
   .branch-directory { display: grid; gap: 12px; }
   .branch-back { justify-self: start; }
-  .branch-actions { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .branch-status { display: flex; gap: 6px; align-items: center; }
+  @media (width < 620px) { .branch-status > span[aria-hidden] { display: none; } }
   .branch-location { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   input { width: 100%; }
 </style>

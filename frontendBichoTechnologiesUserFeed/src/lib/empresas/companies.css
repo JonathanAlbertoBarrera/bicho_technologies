@@ -20,11 +20,6 @@
 .company-status { display: flex; align-items: center; gap: 8px; color: var(--admin-muted); font-size: .86rem; }
 .company-status.active { color: var(--admin-accent); }
 .company-status-dot { height: 7px; width: 7px; border-radius: 50%; background: currentColor; }
-.companies .company-switch { position: relative; display: inline-flex; align-items: center; width: 44px; height: 44px; flex: none; padding: 0; background: transparent; border: 0; border-radius: 8px; }
-.company-switch span { position: relative; width: 39px; height: 23px; border-radius: 20px; background: var(--admin-muted); }
-.company-switch span::after { content: ''; position: absolute; width: 15px; height: 15px; background: white; border-radius: 50%; inset: 4px auto auto 4px; transition: transform 140ms ease; }
-.company-switch[aria-checked="true"] span { background: var(--admin-button); }
-.company-switch[aria-checked="true"] span::after { transform: translateX(16px); background: var(--admin-on-button); }
 .company-actions { display: flex; }
 .companies .company-actions button { background: transparent; border-color: transparent; color: var(--admin-accent); min-height: 42px; white-space: nowrap; padding-inline: 4px; font-size: .86rem; }
 .companies .company-actions button:hover { background: var(--admin-selected); }
@@ -55,10 +50,9 @@
 @media (width < 590px) {
   .company-name .company-monogram { width: 31px; height: 31px; border-radius: 9px; }
   .company-name { gap: 7px; }
-  .company-actions button span, .company-status:has(.company-switch) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .company-actions button span, .company-status:has([role="switch"]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .companies .company-actions button { min-width: 42px; }
 }
-@media (prefers-reduced-motion: reduce) { .company-switch span::after { transition: none; } }
 
 .company-confirm { width: min(410px, calc(100% - 28px)); padding: 0; color: var(--admin-text); background: var(--admin-surface); border: 1px solid var(--admin-line); border-radius: 18px; box-shadow: 0 22px 64px #06101d4a; }
 .company-confirm::backdrop { background: #06101d99; }
@@ -87,19 +81,24 @@
 .company-change dt { color: var(--admin-muted); }
 .company-change-next dt { color: var(--admin-accent); }
 .company-change dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
-.company-receipt-anchor { position: fixed; z-index: 10; inset: 76px max(16px, env(safe-area-inset-right)) auto auto; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
-.company-receipt { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px; background: var(--admin-surface); border: 1px solid var(--admin-line); border-left: 4px solid var(--admin-accent); border-radius: 13px; box-shadow: 0 10px 28px #0a1e1b38; pointer-events: auto; }
-.company-receipt-art { position: relative; }
-.company-receipt-art img { display: block; border-radius: 12px; object-fit: contain; }
-.company-receipt-check { position: absolute; inset: auto -3px -3px auto; color: var(--admin-on-button); background: var(--admin-button); border-radius: 50%; }
-.company-receipt-message { display: grid; line-height: 1.2; gap: 3px; overflow-wrap: anywhere; }
-.company-receipt-message span { color: var(--admin-muted); }
-.admin-shell .company-receipt button { width: 42px; padding: 0; border-color: transparent; background: transparent; }
 .company-actions { flex-wrap: wrap; gap: 1px 4px; }
 .company-actions { flex-wrap: nowrap; align-items: center; gap: 3px 8px; }
-.first-branch { display: grid; gap: 9px; padding: 10px 12px 12px; }
-.first-branch-location { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.first-branch input { min-width: 0; width: 100%; }
+.workspace-modal-form.company-create { gap: 23px; }
+.company-create-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.company-type-field { display: grid; gap: 5px; }
+.company-branches-editor { display: grid; gap: 10px; min-width: 0; }
+.company-branches-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.company-branches-heading h3 { font-size: 1.15rem; margin: 0; }
+.company-branches-heading p { margin: 3px 0 0; color: var(--admin-muted); }
+.company-branches-heading button { display: inline-flex; align-items: center; gap: 6px; }
+.company-branches-editor .branch-index { width: 3rem; }
+.company-branches-editor .branch-location { width: 17%; }
+.company-branches-editor .branch-action { width: 3.7rem; }
+.company-branches-editor th small { font-weight: 400; }
+.company-branches-editor input { min-height: 40px; width: 100%; }
+@media (width < 590px) {
+  .company-create-fields { grid-template-columns: minmax(0, 1fr); }
+}
 @media (width < 800px) {
   .company-actions button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .companies .company-actions button { min-width: 36px; }

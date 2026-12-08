@@ -1,11 +1,16 @@
 <script lang="ts">
-  let { name, size = 22 }: { name: 'catalog' | 'companies' | 'access' | 'sidebar' | 'menu' | 'close' | 'exit' | 'theme'; size?: number } = $props();
+  let { name, size = 22 }: { name: 'system-catalogs' | 'add' | 'catalog' | 'companies' | 'access' | 'sidebar' | 'menu' | 'close' | 'exit' | 'theme'; size?: number } = $props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   {#if name === 'companies'}
     <path d="M3 20h18M5 20V9l8-5v16M13 10l6 3v7M8 11.5l2-1.25M8 15l2-1.25"/>
     <path d="M16 15.5l1 .5M8 20v-2l2-1.25V20" stroke="var(--admin-accent)"/>
+  {:else if name === 'system-catalogs'}
+    <rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M8.5 3.5v17m3.5-12h4m-4 4h4m-4 4h2" />
+    <path d="M3.5 8h3m-3 4h3m-3 4h3" stroke="var(--admin-accent)" />
+  {:else if name === 'add'}
+    <path d="M12 5v14M5 12h14" />
   {:else if name === 'catalog'}
     <path d="m3.5 8 8.5-4.5L20.5 8v9L12 21.5 3.5 17V8Zm0 0 8.5 4.5L20.5 8M12 12.5v9m-4-16 8.5 4.5v4" />
     <path d="M17 3v4m-2-2h4" stroke="var(--admin-accent)"/>
