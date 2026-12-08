@@ -1,0 +1,84 @@
+name: bicho-test
+
+services:
+  postgres:
+    build:
+      context: ../postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: investigaciones_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_MIGRATION_PASSWORD:?Configura DB_MIGRATION_PASSWORD}
+      DB_APP_USER: api_user
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Configura DB_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [datos]
+
+  backend:
+    build:
+      context: ../../backendBichoTechnologiesUserFeed
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: container
+      DB_NAME: investigaciones_test
+      DB_MIGRATION_USER: postgres
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Configura DB_MIGRATION_PASSWORD}
+      DB_APP_USER: api_user
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Configura DB_APP_PASSWORD}
+      BICHO_PUBLIC_ORIGIN: ${BICHO_PUBLIC_ORIGIN:?Configura el origen publico}
+      BICHO_SECURE_COOKIES: ${BICHO_SECURE_COOKIES:-true}
+      BICHO_JWT_SECRET: ${BICHO_JWT_SECRET:?Configura BICHO_JWT_SECRET}
+      BICHO_ADMIN_EMAIL: ${BICHO_ADMIN_EMAIL:?Configura BICHO_ADMIN_EMAIL}
+      BICHO_ADMIN_HASH: ${BICHO_ADMIN_HASH:?Configura BICHO_ADMIN_HASH}
+      BICHO_GOOGLE_ENABLED: ${BICHO_GOOGLE_ENABLED:-false}
+      BICHO_GOOGLE_CLIENT_ID: ${BICHO_GOOGLE_CLIENT_ID:-}
+      BICHO_GOOGLE_CLIENT_SECRET: ${BICHO_GOOGLE_CLIENT_SECRET:-}
+      BICHO_RECOVERY_ENABLED: ${BICHO_RECOVERY_ENABLED:-false}
+      BICHO_ENTREGA_CREDENCIAL_CORREO: ${BICHO_ENTREGA_CREDENCIAL_CORREO:-false}
+      BICHO_MAIL_FROM: ${BICHO_MAIL_FROM:-}
+      BICHO_SMTP_HOST: ${BICHO_SMTP_HOST:-}
+      BICHO_SMTP_PORT: ${BICHO_SMTP_PORT:-587}
+      BICHO_SMTP_USER: ${BICHO_SMTP_USER:-}
+      BICHO_SMTP_PASSWORD: ${BICHO_SMTP_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/api/auth/csrf"]
+      interval: 5s
+      timeout: 3s
+      start_period: 45s
+      retries: 12
+    networks: [web, datos]
+
+  frontend:
+    build:
+      context: ../../frontendBichoTechnologiesUserFeed
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BICHO_FRONTEND_PORT:-3302}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/auth/csrf"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [web, integradora-net-test]
+
+networks:
+  web:
+  datos:
+    internal: true
+  integradora-net-test:
+    external: true
+
+volumes:
+  pgdata:
