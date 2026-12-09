@@ -13,8 +13,8 @@ record AuthSettings(URI publicOrigin, boolean secureCookies, String jwtSecret,
 
     AuthSettings {
         publicPath = publicPath == null ? "" : publicPath;
-        if (!publicPath.isEmpty() && !publicPath.matches("/[a-z0-9-]+")) {
-            throw new IllegalArgumentException("El prefijo público debe ser un solo segmento de URL.");
+        if (!publicPath.isEmpty() && !publicPath.matches("(/[a-z0-9-]+)+")) {
+            throw new IllegalArgumentException("El prefijo público debe contener segmentos de URL válidos.");
         }
         String scheme = publicOrigin.getScheme();
         String host = publicOrigin.getHost();

@@ -26,6 +26,8 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: container
+      BICHO_PUBLIC_PATH: /bicho
+      BICHO_OAUTH_SESSION_COOKIE: BICHO_PROD_OAUTH
       DB_NAME: investigaciones_prod
       DB_MIGRATION_USER: postgres
       DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Configura DB_MIGRATION_PASSWORD}
@@ -60,6 +62,8 @@ services:
   frontend:
     build:
       context: ../../frontendBichoTechnologiesUserFeed
+      args:
+        BICHO_FRONTEND_BASE: /bicho/
     restart: unless-stopped
     ports:
       - "127.0.0.1:${BICHO_FRONTEND_PORT:-5181}:80"
