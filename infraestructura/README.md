@@ -9,7 +9,7 @@
 
 1. Crea un job por ambiente. Configura el repositorio, la rama `test` o `prod` y la ruta de su Jenkinsfile. Ambos pipelines usan `agent any`. El nodo que los ejecute necesita acceso al Docker de EC2 y Docker Compose con soporte para `up --wait`.
 2. Sube los archivos `.env.test` y `.env.prod` de la raíz a Jenkins como **Secret file** con los ID de la tabla. Ya contienen los orígenes HTTPS y activan las cookies seguras. Las contraseñas iniciales están en `.env.admin-local`, que se guarda aparte y queda excluido de Git.
-3. Conecta el contenedor del Nginx público a `integradora-net` e `integradora-net-test`. Declara ambas como redes externas en el Compose que administra el proxy para conservar esas conexiones al recrearlo. Los destinos se resuelven mediante los alias `bicho-frontend-prod` y `bicho-frontend-test`.
+3. El Nginx público usa `host.docker.internal:3302` para test y `host.docker.internal:5181` para prod, igual que los proxys de Taller. Mantén los puertos 3302 y 5181 cerrados al tráfico público en el Security Group. El ingreso público usa HTTPS en Nginx.
 4. Verifica que `bichotech.duckdns.org` resuelva a EC2. Copia el [default.conf completo](nginx/default.conf) al directorio del Nginx público. Incluye los cuatro proxys de Taller y agrega Bicho bajo un único dominio. Si el certificado de Bicho aún no existe, instala primero el bloque de Bicho de puerto 80, conservando ambos bloques de Taller. Valida con `nginx -t` en el contenedor y recarga con `nginx -s reload`.
 5. Emite el certificado desde el entorno de Certbot que comparte los volúmenes para `/var/www/certbot` y `/etc/letsencrypt`. Luego instala el archivo completo y vuelve a validar y recargar Nginx.
 
