@@ -1,10 +1,5 @@
 pipeline {
-    agent { label 'bicho-ec2' }
-
-    options {
-        disableConcurrentBuilds()
-        timeout(time: 30, unit: 'MINUTES')
-    }
+    agent any
 
     environment {
         COMPOSE_PROJECT_NAME = 'bicho-prod'
@@ -13,16 +8,59 @@ pipeline {
     }
 
     stages {
-        stage('Validar y desplegar') {
+        stage('Parar servicios') {
             steps {
+                echo 'Deteniendo contenedores...'
                 sh '''
-                    set +x
                     set -eu
                     docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --quiet
-                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" build
+                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" down
+                '''
+            }
+        }
+
+        stage('Eliminar imagenes') {
+            steps {
+                echo 'Eliminando imágenes antiguas...'
+                sh '''
+                    set -eu
+                    IMAGES=$(docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --images)
+                    for IMAGE in $(printf '%s\\n' "$IMAGES" | sort -u); do
+                        echo "Eliminando imagen: $IMAGE"
+                        docker rmi "$IMAGE" || true
+                    done
+                '''
+            }
+        }
+
+        stage('Construir imagenes') {
+            steps {
+                echo 'Creando nuevas imágenes...'
+                sh '''
+                    set -eu
+                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" build --no-cache
+                '''
+            }
+        }
+
+        stage('Levantar servicios') {
+            steps {
+                echo 'Levantando contenedores...'
+                sh '''
+                    set -eu
                     docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --wait --wait-timeout 180
                 '''
             }
+        }
+    }
+
+    post {
+        success {
+            echo 'Ejecución del pipeline finalizada.'
+        }
+
+        failure {
+            echo 'Error dentro de la ejecución del pipeline. Favor de revisar los logs de ejecución.'
         }
     }
 }
