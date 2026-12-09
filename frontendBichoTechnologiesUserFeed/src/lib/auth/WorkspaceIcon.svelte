@@ -1,11 +1,13 @@
 <script lang="ts">
-  let { name, size = 22 }: { name: 'system-catalogs' | 'add' | 'catalog' | 'companies' | 'access' | 'sidebar' | 'menu' | 'close' | 'exit' | 'theme'; size?: number } = $props();
+  let { name, size = 22 }: { name: 'studies' | 'system-catalogs' | 'add' | 'catalog' | 'companies' | 'access' | 'sidebar' | 'menu' | 'close' | 'exit' | 'theme'; size?: number } = $props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   {#if name === 'companies'}
     <path d="M3 20h18M5 20V9l8-5v16M13 10l6 3v7M8 11.5l2-1.25M8 15l2-1.25"/>
     <path d="M16 15.5l1 .5M8 20v-2l2-1.25V20" stroke="var(--admin-accent)"/>
+  {:else if name === 'studies'}
+    <rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M8 16v-3m4 3V9m4 7v-5" stroke="var(--admin-accent)" />
   {:else if name === 'system-catalogs'}
     <rect x="5" y="3.5" width="14" height="17" rx="2" /><path d="M8.5 3.5v17m3.5-12h4m-4 4h4m-4 4h2" />
     <path d="M3.5 8h3m-3 4h3m-3 4h3" stroke="var(--admin-accent)" />

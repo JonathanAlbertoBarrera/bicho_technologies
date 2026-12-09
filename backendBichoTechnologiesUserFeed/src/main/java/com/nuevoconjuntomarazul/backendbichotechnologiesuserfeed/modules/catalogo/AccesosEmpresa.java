@@ -21,6 +21,24 @@ public class AccesosEmpresa {
                 .setParameter("cuenta", cuenta).getResultList();
     }
 
+    public Vinculo contexto(UUID cuenta, UUID id) {
+        if (id == null) {
+            return em.createQuery("""
+                    select c from EmpresaCuenta c join Empresa e on e.id = c.empresaId
+                    left join Sucursal s on s.id = c.sucursalId
+                    where c.cuentaId = :cuenta
+                    order by case when e.activa = true and (c.sucursalId is null or s.activa = true) then 0 else 1 end,
+                        c.empresaId, c.sucursalId, c.id
+                    """, EmpresaCuenta.class).setParameter("cuenta", cuenta).setMaxResults(1).getResultList().stream()
+                    .map(c -> new Vinculo(c.empresaId, c.sucursalId)).findFirst().orElse(null);
+        }
+        var acceso = em.find(EmpresaCuenta.class, id);
+        if (acceso == null || !cuenta.equals(acceso.cuentaId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El contexto no pertenece a tu cuenta.");
+        }
+        return new Vinculo(acceso.empresaId, acceso.sucursalId);
+    }
+
     public List<VinculoVista> consultar(UUID cuenta) {
         return em.createQuery("select new " + VinculoVista.class.getName()
                 + "(c.empresaId, e.nombre, c.sucursalId) from EmpresaCuenta c, Empresa e"

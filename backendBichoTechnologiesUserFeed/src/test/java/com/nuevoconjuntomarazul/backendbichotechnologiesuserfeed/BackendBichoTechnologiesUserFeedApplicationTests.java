@@ -351,6 +351,111 @@ class BackendBichoTechnologiesUserFeedApplicationTests {
         assertFalse(admin.get("/api/empresas").body().contains(rollback));
     }
 
+    @Test
+    void estudiosFiltranPorSucursalYProtegenLasRespuestas() throws Exception {
+        var admin = new Browser();
+        assertEquals(200, admin.post("login", credentials("admin@example.test", "IntegrationOnly!")).statusCode());
+        var empleado = registered(address());
+        String empleadoId = json.readTree(empleado.get("/api/users/me").body()).path("data").path("id").asText();
+        assertEquals(200, admin.write("/api/admin/users/" + empleadoId, "PUT",
+                "{\"roles\":[\"USER_DATOS_EMPLEADO\"],\"enabled\":true}").statusCode());
+        String empresa = id(admin.write("/api/empresas", "POST", "{\"nombre\":\"Mercado " + UUID.randomUUID() + "\"}"), 201);
+        String centro = crearSucursal(admin, empresa, "Centro");
+        String norte = crearSucursal(admin, empresa, "Norte");
+        String producto = id(admin.write("/api/catalogo", "POST", """
+                {"nombre":"Café %s","tipo":"PRODUCTO","descripcion":"Café","precio":20,
+                 "asignaciones":[{"empresaId":"%s","precio":20,"sucursales":[{"sucursalId":"%s","activa":true}]}]}
+                """.formatted(UUID.randomUUID(), empresa, centro)), 201);
+        var tipos = empleado.get("/api/estudios/tipos");
+        assertEquals(200, tipos.statusCode(), tipos.body());
+        String seleccion = null;
+        String precio = null;
+        for (var tipo : json.readTree(tipos.body()).path("data")) {
+            if ("SELECCION_UNICA".equals(tipo.path("formato").asText())) seleccion = tipo.path("id").asText();
+            if ("PRECIO".equals(tipo.path("formato").asText())) precio = tipo.path("id").asText();
+        }
+        assertNotNull(seleccion);
+        assertNotNull(precio);
+        String creacion = """
+                {"titulo":"Estudio de café","descripcion":"Evaluar el interés por sucursal","totalPreguntas":2,
+                 "sucursales":["%s","%s"],"productos":["%s"],"preguntas":[
+                   {"tipoId":"%s","texto":"¿Regresarías?","opciones":["Sí","No"]},
+                   {"tipoId":"%s","productoId":"%s","texto":"¿Cuánto pagarías?","opciones":[]}
+                 ]}
+                """.formatted(centro, norte, producto, seleccion, precio, producto);
+        String root = "/api/estudios";
+        var empresas = empleado.get(root + "/empresas?q=Mercado");
+        assertEquals(200, empresas.statusCode(), empresas.body());
+        var sedes = empleado.get(root + "/sucursales?empresa=" + empresa);
+        assertEquals(200, sedes.statusCode(), sedes.body());
+        assertEquals(2, json.readTree(sedes.body()).path("data").path("items").size());
+        String path = root + "/" + id(empleado.write(root, "POST", creacion), 201);
+
+        var cliente = registered(address());
+        assertEquals(403, cliente.write(root, "POST", creacion).statusCode());
+        assertEquals(200, cliente.get(root).statusCode());
+        var cuestionario = cliente.get(path + "?sucursal=" + centro);
+        assertEquals(200, cuestionario.statusCode(), cuestionario.body());
+        var preguntas = json.readTree(cuestionario.body()).path("data").path("preguntas");
+        assertEquals(2, preguntas.size());
+        assertEquals(1, json.readTree(cliente.get(path + "?sucursal=" + norte).body()).path("data").path("preguntas").size());
+        String respuestas = """
+                {"sucursalId":"%s","respuestas":[
+                   {"preguntaId":"%s","valores":["Sí"]},{"preguntaId":"%s","valores":["25.50"]}
+                ]}
+                """.formatted(centro, preguntas.get(0).path("id").asText(), preguntas.get(1).path("id").asText());
+        assertEquals(400, cliente.write(path + "/respuestas", "POST", respuestas.replace("25.50", "gratis")).statusCode());
+        assertEquals(201, cliente.write(path + "/respuestas", "POST", respuestas).statusCode());
+        assertEquals(409, cliente.write(path + "/respuestas", "POST", respuestas).statusCode());
+        assertEquals(403, cliente.get(path + "/resultados?sucursal=" + centro).statusCode());
+
+        String correo = address();
+        var empresaCuenta = registered(correo);
+        String cuentaId = json.readTree(empresaCuenta.get("/api/users/me").body()).path("data").path("id").asText();
+        assertEquals(200, admin.write("/api/admin/users/" + cuentaId, "PUT",
+                "{\"roles\":[\"USER_EMPRESA\"],\"enabled\":true}").statusCode());
+        assertEquals(200, admin.write("/api/admin/catalogo/vinculo", "PUT",
+                "{\"correo\":\"" + correo + "\",\"empresaId\":\"" + empresa + "\",\"sucursalId\":\"" + centro + "\"}").statusCode());
+        assertEquals(200, empresaCuenta.get(root).statusCode());
+        assertEquals(404, empresaCuenta.get(path + "/resultados?sucursal=" + norte).statusCode());
+        assertEquals(403, empresaCuenta.write(path + "/estado", "PATCH", "{\"activo\":false}").statusCode());
+        var resultados = empresaCuenta.get(path + "/resultados?sucursal=" + centro);
+        assertEquals(200, resultados.statusCode(), resultados.body());
+        var resultado = json.readTree(resultados.body()).path("data");
+        assertEquals(1, resultado.path("total").asInt());
+        assertEquals(25.5, resultado.path("preguntas").get(1).path("promedio").asDouble());
+        assertFalse(resultados.body().contains("cuentaId"));
+        String sinEstudio = crearSucursal(admin, empresa, "Sur");
+        assertEquals(200, admin.write("/api/admin/users/" + cuentaId, "PUT", """
+                {"roles":["USER_EMPRESA"],"enabled":true,"empresas":[
+                  {"empresaId":"%s","sucursalId":"%s"},{"empresaId":"%s","sucursalId":"%s"}]}
+                """.formatted(empresa, centro, empresa, sinEstudio)).statusCode());
+        var alcance = json.readTree(empresaCuenta.get("/api/catalogo/alcance").body()).path("data").path("contextos");
+        String contextoSur = null;
+        for (var opcion : alcance) {
+            if (sinEstudio.equals(opcion.path("sucursal").path("id").asText())) contextoSur = opcion.path("id").asText();
+        }
+        assertNotNull(contextoSur);
+        var listaSur = empresaCuenta.get(root + "?contexto=" + contextoSur);
+        assertEquals(200, listaSur.statusCode(), listaSur.body());
+        assertTrue(json.readTree(listaSur.body()).path("data").path("items").isEmpty());
+        assertEquals(404, empresaCuenta.get(path + "/resultados?sucursal=" + centro + "&contexto=" + contextoSur).statusCode());
+        assertEquals(403, empresaCuenta.get(root + "?contexto=" + UUID.randomUUID()).statusCode());
+        var catalogoSur = empresaCuenta.get("/api/catalogo?contexto=" + contextoSur);
+        assertEquals(200, catalogoSur.statusCode(), catalogoSur.body());
+        assertTrue(json.readTree(catalogoSur.body()).path("data").path("items").isEmpty());
+        var generalSur = empresaCuenta.get("/api/catalogo?explorarCatalogo=true&contexto=" + contextoSur);
+        assertEquals(200, generalSur.statusCode(), generalSur.body());
+        assertTrue(generalSur.body().contains(producto));
+        assertEquals(200, admin.write("/api/catalogo/" + producto + "/asignaciones/" + empresa + "/estado", "PATCH",
+                "{\"activo\":false}").statusCode());
+        var listado = admin.get("/api/catalogo?nombre=Caf%C3%A9");
+        assertEquals(200, listado.statusCode(), listado.body());
+        assertTrue(json.readTree(listado.body()).path("data").path("items").get(0).path("totalEmpresas").asInt() > 0);
+        assertEquals(200, empleado.write(path + "/estado", "PATCH", "{\"activo\":false}").statusCode());
+        assertEquals(404, cliente.get(path + "?sucursal=" + centro).statusCode());
+    }
+
     private String crearSucursal(Browser admin, String empresa, String nombre) throws Exception {
         return id(admin.write("/api/empresas/" + empresa + "/sucursales", "POST",
                 "{\"nombre\":\"" + nombre + "\",\"pais\":\"México\",\"estado\":\"Jalisco\"}"), 201);

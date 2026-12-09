@@ -1,3 +1,8 @@
+export function canOpenStudies(permissions: string[]) {
+  return permissions.includes('sidebar.estudios') && ['ESTUDIO_GESTIONAR', 'ESTUDIO_RESULTADOS_EMPRESA', 'ESTUDIO_RESPONDER']
+    .some((permission) => permissions.includes(permission));
+}
+
 export function canOpenSystemCatalogs(permissions: string[]) {
   return permissions.includes('sidebar.catalogossistema') && permissions.includes('CATALOGOS_SISTEMA_LISTAR');
 }

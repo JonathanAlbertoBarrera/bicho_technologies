@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import type { Profile } from './client';
-  import { canOpenAccess, canOpenCatalog, canOpenCompanies, canOpenSystemCatalogs } from './adminNavigation';
+  import { sessionRequest, type Profile } from './client';
+  import type { Alcance } from '../catalogo/catalogo';
+  import { canOpenAccess, canOpenCatalog, canOpenCompanies, canOpenSystemCatalogs, canOpenStudies } from './adminNavigation';
+  import StudiesPanel from '../estudios/StudiesPanel.svelte';
   import SystemCatalogPanel from '../catalogossistema/SystemCatalogPanel.svelte';
   import CatalogoPanel from '../catalogo/CatalogoPanel.svelte';
   import IdentityPanel from './IdentityPanel.svelte';
@@ -20,12 +22,30 @@
   const companies = $derived(canOpenCompanies(profile.permissions));
   const access = $derived(canOpenAccess(profile.permissions));
   let collapsed = $state(false);
+  let context = $state<Alcance>();
+  let contextId = $state('');
+  let contextError = $state(false);
+  const enterpriseContext = $derived((profile.permissions.includes('CATALOGO_EMPRESA') || profile.permissions.includes('ESTUDIO_RESULTADOS_EMPRESA'))
+    && !profile.permissions.includes('CATALOGO_GESTIONAR'));
+
+  async function loadContexts() {
+    contextError = false;
+    try {
+      context = await sessionRequest<Alcance>('/api/catalogo/alcance');
+      contextId = context.contexto ?? '';
+    } catch { contextError = true; }
+  }
+
+  $effect(() => {
+    if (enterpriseContext) void loadContexts();
+  });
   const catalog = $derived(canOpenCatalog(profile.permissions));
   const systemCatalogs = $derived(canOpenSystemCatalogs(profile.permissions));
-  let selection = $state<'companies' | 'access' | 'catalog' | 'systemCatalogs'>('companies');
+  const studies = $derived(canOpenStudies(profile.permissions));
+  let selection = $state<'companies' | 'access' | 'catalog' | 'systemCatalogs' | 'studies'>('companies');
   const active = $derived(
-    (selection === 'companies' && companies) || (selection === 'access' && access) || (selection === 'catalog' && catalog) || (selection === 'systemCatalogs' && systemCatalogs)
-      ? selection : companies ? 'companies' : catalog ? 'catalog' : systemCatalogs ? 'systemCatalogs' : 'access'
+    (selection === 'companies' && companies) || (selection === 'access' && access) || (selection === 'catalog' && catalog) || (selection === 'systemCatalogs' && systemCatalogs) || (selection === 'studies' && studies)
+      ? selection : companies ? 'companies' : catalog ? 'catalog' : systemCatalogs ? 'systemCatalogs' : studies ? 'studies' : 'access'
   );
 
   onMount(() => {
@@ -46,7 +66,7 @@
 {#snippet brand()}
   <div class="admin-brand">
     <img src={mascot} width="44" height="44" alt="" />
-    <div><strong>Bicho Technologies</strong><small>Administración</small></div>
+    <div><strong>Bicho Technologies</strong><small>{profile.permissions.includes('ESTUDIO_GESTIONAR') || companies || access ? 'Administración' : profile.roles.includes('USER_EMPRESA') ? 'Portal de empresa' : 'Participación'}</small></div>
   </div>
 {/snippet}
 
@@ -58,6 +78,9 @@
     {/if}
     {#if catalog}
       <button aria-current={active === 'catalog' ? 'page' : undefined} onclick={() => navigate('catalog')} aria-label="Productos y servicios" title="Productos y servicios"><WorkspaceIcon name="catalog" /> <span>Productos y servicios</span></button>
+    {/if}
+    {#if studies}
+      <button aria-current={active === 'studies' ? 'page' : undefined} onclick={() => navigate('studies')} aria-label="Estudios de mercado" title="Estudios de mercado"><WorkspaceIcon name="studies" /> <span>Estudios de mercado</span></button>
     {/if}
     {#if systemCatalogs}
       <button aria-current={active === 'systemCatalogs' ? 'page' : undefined} onclick={() => navigate('systemCatalogs')} aria-label="Catálogos del sistema" title="Catálogos del sistema"><WorkspaceIcon name="system-catalogs" /> <span>Catálogos del sistema</span></button>
@@ -81,7 +104,7 @@
     {@render navigation()}
   </aside>
   <dialog class="admin-drawer" id="admin-drawer" aria-label="Menú administrativo" bind:this={drawer} onclick={(event) => { if (event.target === drawer) drawer.close(); }}>
-    <div class="admin-drawer-body">
+  <div class="admin-drawer-body">
       <div class="admin-drawer-top">
         {@render brand()}
         <button class="admin-icon-button" aria-label="Cerrar menú" onclick={() => drawer.close()}><WorkspaceIcon name="close" /></button>
@@ -92,7 +115,16 @@
   <div class="admin-stage">
     <header class="admin-topbar">
       <button class="admin-menu admin-icon-button" aria-label="Abrir menú" aria-haspopup="dialog" aria-controls="admin-drawer" onclick={() => drawer.showModal()}><WorkspaceIcon name="menu" /></button>
-      <span class="admin-location">{active === 'companies' ? 'Empresas y sucursales' : active === 'catalog' ? 'Productos y servicios' : active === 'systemCatalogs' ? 'Catálogos del sistema' : 'Gestión de permisos'}</span>
+      <span class="admin-location">{active === 'companies' ? 'Empresas y sucursales' : active === 'catalog' ? 'Productos y servicios' : active === 'systemCatalogs' ? 'Catálogos del sistema' : active === 'studies' ? 'Estudios de mercado' : 'Gestión de permisos'}</span>
+      {#if enterpriseContext && context?.contextos.length}
+        <label class="workspace-context"><span>Contexto</span>
+          <select aria-label="Contexto de empresa o sucursal" bind:value={contextId}>
+            {#each context.contextos as option (option.id)}
+              <option value={option.id}>{option.empresa.nombre} · {option.sucursal?.nombre ?? 'Toda la empresa'}</option>
+            {/each}
+          </select>
+        </label>
+      {:else if contextError}<button type="button" onclick={loadContexts}>Reintentar contexto</button>{/if}
       <ThemePicker {theme} onchange={setTheme} />
     </header>
     <div class="admin-content" tabindex="-1" bind:this={heading}>
@@ -100,12 +132,22 @@
       {#if active === 'companies'}
         <CompanyPanel grants={profile.permissions} />
       {:else if active === 'catalog'}
-        <CatalogoPanel />
+        {#if !enterpriseContext || context}{#key contextId}<CatalogoPanel {contextId} />{/key}
+        {:else if !contextError}<p role="status">Cargando contexto…</p>{/if}
       {:else if active === 'systemCatalogs'}
         <SystemCatalogPanel grants={profile.permissions} />
+      {:else if active === 'studies'}
+        {#if !enterpriseContext || context}{#key contextId}<StudiesPanel grants={profile.permissions} {contextId} />{/key}
+        {:else if !contextError}<p role="status">Cargando contexto…</p>{/if}
       {:else if access}
         <IdentityPanel />
       {/if}
     </div>
   </div>
 </div>
+
+<style>
+  .workspace-context { display: flex; align-items: center; gap: 6px; min-width: 0; margin-left: auto; }
+  .workspace-context select { min-width: 0; max-width: min(36vw, 320px); }
+  @media (width < 600px) { .workspace-context span { display: none; } .workspace-context select { max-width: 40vw; } }
+</style>
