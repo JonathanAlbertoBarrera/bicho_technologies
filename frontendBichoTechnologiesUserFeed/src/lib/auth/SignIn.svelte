@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from '../appPath';
   import { onMount, tick } from 'svelte';
   import logo from '../../assets/logoBicho_Tec.webp';
   import Spinner from '../common/components/BichoSpinner.svelte';
@@ -128,7 +129,7 @@
 {:else}
 <div class="login-layout">
   <div class="login-tools">
-    {#if !profile}<a href="/">← Regresar</a>{/if}
+    {#if !profile}<a href={appPath('/')}>← Regresar</a>{/if}
     <ThemePicker {theme} onchange={setTheme} />
   </div>
 <div class="computer">
@@ -146,7 +147,7 @@
       {:else}
       {#if view === 'login' || view === 'register'}
         <div class="google-options">
-        <button type="button" class="google" disabled={pending || !googleEnabled} aria-describedby={!pending && !googleEnabled ? 'google-status' : undefined} onclick={() => location.assign('/oauth2/authorization/google')}>
+        <button type="button" class="google" disabled={pending || !googleEnabled} aria-describedby={!pending && !googleEnabled ? 'google-status' : undefined} onclick={() => location.assign(appPath('/oauth2/authorization/google'))}>
           <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
             <path fill="#4285f4" d="M22 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.6a4.8 4.8 0 0 1-2.1 3.2v2.6h3.4c2-1.8 3.1-4.5 3.1-7.7z"/>
             <path fill="#34a853" d="M12 22c2.8 0 5.1-.9 6.9-2.5l-3.4-2.6c-1 .7-2.2 1-3.5 1a6 6 0 0 1-5.6-4.1H2.9v2.7A10 10 0 0 0 12 22z"/>

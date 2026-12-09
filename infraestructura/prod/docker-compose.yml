@@ -71,7 +71,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-    networks: [web, integradora-net]
+    networks:
+      web:
+      integradora-net:
+        aliases: [bicho-frontend-prod]
 
 networks:
   web:

@@ -2,15 +2,22 @@
 
 | Ambiente | Jenkinsfile | Credencial Jenkins | Frontend en EC2 | PostgreSQL interno |
 | --- | --- | --- | --- | --- |
-| Test | `infraestructura/test/Jenkinsfile` | `bicho-env-test` | `127.0.0.1:3302` | `investigaciones_test`, volumen `bicho-test_pgdata` |
-| Prod | `infraestructura/prod/Jenkinsfile` | `bicho-env-prod` | `127.0.0.1:5181` | `investigaciones_prod`, volumen `bicho-prod_pgdata` |
+| Test | `infraestructura/test/Jenkinsfile` | `bicho-env-test` | `https://bichotech.duckdns.org/test/` | `investigaciones_test`, volumen `bicho-test_pgdata` |
+| Prod | `infraestructura/prod/Jenkinsfile` | `bicho-env-prod` | `https://bichotech.duckdns.org` | `investigaciones_prod`, volumen `bicho-prod_pgdata` |
 
 ## Jenkins y HTTPS
 
 1. Crea un job por ambiente. Configura el repositorio, la rama `test` o `prod` y la ruta de su Jenkinsfile. Asigna la etiqueta `bicho-ec2` al agente que apunta al Docker de EC2 y que tiene Docker Compose con soporte para `up --wait`.
-2. Usa los archivos `.env.test` y `.env.prod` de la raíz. Contienen credenciales distintas y están excluidos de Git. Guarda la contraseña inicial de administrador de cada archivo en tu gestor de contraseñas y elimina su comentario antes de subir cada archivo a Jenkins como **Secret file** con el ID de la tabla.
-3. Configura el proxy HTTPS del host con un dominio por ambiente. Apunta el de test a `http://127.0.0.1:3302` y el de prod a `http://127.0.0.1:5181`. Si el proxy también es Nginx, establece `client_max_body_size 4m;` en sus sitios de Bicho para admitir las imágenes de catálogo de hasta 2 MB enviadas en JSON.
-4. Los archivos arrancan con `http://localhost` y el puerto de cada ambiente. Para publicar, configura `BICHO_PUBLIC_ORIGIN` con el origen HTTPS correspondiente, sin barra final, y `BICHO_SECURE_COOKIES=true`. El frontend sirve Svelte y reenvía la API y OAuth a Spring por la red privada. Para Google, registra `https://TU_DOMINIO/login/oauth2/code/google` como URI de retorno del ambiente antes de habilitarlo.
+2. Sube los archivos `.env.test` y `.env.prod` de la raíz a Jenkins como **Secret file** con los ID de la tabla. Ya contienen los orígenes HTTPS y activan las cookies seguras. Las contraseñas iniciales están en `.env.admin-local`, que se guarda aparte y queda excluido de Git.
+3. Conecta el contenedor del Nginx público a `integradora-net` e `integradora-net-test`. Declara ambas como redes externas en el Compose que administra el proxy para conservar esas conexiones al recrearlo. Los destinos se resuelven mediante los alias `bicho-frontend-prod` y `bicho-frontend-test`.
+4. Verifica que `bichotech.duckdns.org` resuelva a EC2. Copia el [default.conf completo](nginx/default.conf) al directorio del Nginx público. Incluye los cuatro proxys de Taller y agrega Bicho bajo un único dominio. Si el certificado de Bicho aún no existe, instala primero el bloque de Bicho de puerto 80, conservando ambos bloques de Taller. Valida con `nginx -t` en el contenedor y recarga con `nginx -s reload`.
+5. Emite el certificado desde el entorno de Certbot que comparte los volúmenes para `/var/www/certbot` y `/etc/letsencrypt`. Luego instala el archivo completo y vuelve a validar y recargar Nginx.
+
+```sh
+certbot certonly --webroot -w /var/www/certbot --cert-name bichotech.duckdns.org -d bichotech.duckdns.org
+```
+
+El Nginx del frontend sirve Svelte y reenvía la API y OAuth a Spring. Para Google registra `https://bichotech.duckdns.org/login/oauth2/code/google` para prod y `https://bichotech.duckdns.org/test/login/oauth2/code/google` para test. Test usa nombres de cookies propios y la ruta `/test/`. Los ambientes comparten origen porque usan el mismo dominio.
 
 El frontend de test conserva la red externa `integradora-net-test` y el de prod, `integradora-net`. Compose espera que esas redes ya existan en EC2. La API y PostgreSQL conservan redes privadas por ambiente.
 
