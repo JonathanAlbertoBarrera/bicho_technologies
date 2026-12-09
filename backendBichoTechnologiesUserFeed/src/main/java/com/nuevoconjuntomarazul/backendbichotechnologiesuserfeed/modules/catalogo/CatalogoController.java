@@ -37,8 +37,9 @@ class CatalogoController {
             @RequestParam(defaultValue = "") @Size(max = 160) String nombre,
             @RequestParam(required = false) TipoArticulo tipo,
             @RequestParam(defaultValue = "") @Size(max = 48) String etiqueta,
-            @RequestParam(required = false) UUID empresaEtiqueta, @RequestParam(required = false) UUID sucursalEtiqueta) {
-        return ok(catalogo.listar(auth, page, nombre, tipo, etiqueta, empresaEtiqueta, sucursalEtiqueta));
+            @RequestParam(required = false) UUID empresaEtiqueta, @RequestParam(required = false) UUID sucursalEtiqueta,
+            @RequestParam(defaultValue = "false") boolean explorarCatalogo) {
+        return ok(catalogo.listar(auth, page, nombre, tipo, etiqueta, empresaEtiqueta, sucursalEtiqueta, explorarCatalogo));
     }
 
     @GetMapping("/api/catalogo/etiquetas")

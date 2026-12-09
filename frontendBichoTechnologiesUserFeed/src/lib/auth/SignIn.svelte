@@ -6,7 +6,7 @@
   import ThemePicker from './ThemePicker.svelte';
   import type { Theme } from './theme';
   import AdminWorkspace from './AdminWorkspace.svelte';
-  import { canOpenAccess, canOpenCatalog, canOpenCompanies, canOpenSystemCatalogs } from './adminNavigation';
+  import { canOpenAccess, canOpenCatalog, canOpenCompanies, canOpenSystemCatalogs, canOpenStudies } from './adminNavigation';
   import { AuthError, authControls, authPost, loadProfile, type Profile } from './client';
 
   let { theme, setTheme }: { theme: Theme; setTheme: (value: Theme) => void } = $props();
@@ -124,7 +124,7 @@
 </script>
 
 
-{#if profile && (canOpenAccess(profile.permissions) || canOpenCompanies(profile.permissions) || canOpenCatalog(profile.permissions) || canOpenSystemCatalogs(profile.permissions))}
+{#if profile && (canOpenAccess(profile.permissions) || canOpenCompanies(profile.permissions) || canOpenCatalog(profile.permissions) || canOpenSystemCatalogs(profile.permissions) || canOpenStudies(profile.permissions))}
   <AdminWorkspace {profile} {pending} {logout} {notice} {theme} {setTheme} />
 {:else}
 <div class="login-layout">

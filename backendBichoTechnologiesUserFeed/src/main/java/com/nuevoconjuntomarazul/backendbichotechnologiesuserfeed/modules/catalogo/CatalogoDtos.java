@@ -31,7 +31,7 @@ record EmpresaCatalogo(UUID id, String nombre, boolean activa) {}
 record ContextoCatalogo(UUID id, EmpresaCatalogo empresa, SucursalVista sucursal) {}
 record AlcanceCatalogo(boolean general, EmpresaCatalogo empresa, SucursalVista sucursal, UUID contexto, List<ContextoCatalogo> contextos) {}
 record ArticuloVista(UUID id, String nombre, TipoArticulo tipo, String descripcion, BigDecimal precio,
-        boolean activo, Instant creado, boolean imagen, Set<String> etiquetas) {}
+        boolean activo, Instant creado, boolean imagen, Set<String> etiquetas, List<String> empresas, int totalEmpresas) {}
 record AsignacionVista(UUID id, UUID empresaId, String empresa, BigDecimal precio, boolean activa, Set<String> etiquetas, List<CoberturaVista> sucursales) {}
 record PrecioVista(BigDecimal precio, Instant registrado) {}
 record PaginaCatalogo<T>(List<T> items, int page, int totalPages) {}
