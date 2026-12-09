@@ -136,7 +136,7 @@ class SecurityConfig {
     private void protectCsrf(HttpSecurity http, AuthSettings settings) {
         var csrf = new CookieCsrfTokenRepository();
         csrf.setCookieName(settings.cookie("CSRF"));
-        csrf.setCookieCustomizer(c -> c.path("/").httpOnly(true).secure(settings.secureCookies()).sameSite("Lax"));
+        csrf.setCookieCustomizer(c -> c.path(settings.cookiePath()).httpOnly(true).secure(settings.secureCookies()).sameSite("Lax"));
         http.csrf(config -> config.csrfTokenRepository(csrf)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()));
     }

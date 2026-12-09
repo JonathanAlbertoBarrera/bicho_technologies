@@ -115,7 +115,7 @@ class Sessions {
 
     private void cookie(HttpServletResponse response, String name, String value, Duration age) {
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(settings.cookie(name), value)
-                .path("/").httpOnly(true).secure(settings.secureCookies()).sameSite("Lax").maxAge(age).build().toString());
+                .path(settings.cookiePath()).httpOnly(true).secure(settings.secureCookies()).sameSite("Lax").maxAge(age).build().toString());
     }
 
     private Optional<Refresh> readRefresh(HttpServletRequest request) {
