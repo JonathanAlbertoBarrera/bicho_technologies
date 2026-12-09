@@ -9,20 +9,19 @@ pipeline {
     environment {
         COMPOSE_PROJECT_NAME = 'bicho-prod'
         COMPOSE_FILE = 'infraestructura/prod/docker-compose.yml'
+        ENV_FILE = credentials('bicho-env-prod')
     }
 
     stages {
         stage('Validar y desplegar') {
             steps {
-                withCredentials([file(credentialsId: 'bicho-env-prod', variable: 'BICHO_ENV_FILE')]) {
-                    sh '''
-                        set +x
-                        set -eu
-                        docker compose --env-file "$BICHO_ENV_FILE" config --quiet
-                        docker compose --env-file "$BICHO_ENV_FILE" build
-                        docker compose --env-file "$BICHO_ENV_FILE" up -d --wait --wait-timeout 180
-                    '''
-                }
+                sh '''
+                    set +x
+                    set -eu
+                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" config --quiet
+                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" build
+                    docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d --wait --wait-timeout 180
+                '''
             }
         }
     }

@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { appPath } from '../appPath';
   import type { Articulo, Tipo } from './catalogo';
   let { item, tipo = 'PRODUCTO', preview }: { item?: Articulo; tipo?: Tipo; preview?: string } = $props();
   let failed = $state(false);
-  const src = $derived(preview ?? (item?.imagen ? '/api/catalogo/' + item.id + '/imagen' : ''));
+  const src = $derived(preview ?? (item?.imagen ? appPath('/api/catalogo/' + item.id + '/imagen') : ''));
   $effect(() => { if (src) failed = false; });
   const visibleType = $derived(item?.tipo ?? tipo);
 </script>

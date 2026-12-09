@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from '../appPath';
   import ThemePicker from '../auth/ThemePicker.svelte';
   import { readTheme, saveTheme, type Theme } from '../auth/theme';
   import '../auth/access-theme.css';
@@ -117,7 +118,7 @@
       <a href="#modalidades">Tipos de investigación</a>
       <a href="#proceso">Así trabajamos contigo</a>
       <a href="#contacto">Contacto</a>
-      <a class="sign-in" href="/acceso">Iniciar sesión</a>
+      <a class="sign-in" href={appPath('/acceso')}>Iniciar sesión</a>
       <ThemePicker {theme} onchange={setTheme} />
     </nav>
   </div>

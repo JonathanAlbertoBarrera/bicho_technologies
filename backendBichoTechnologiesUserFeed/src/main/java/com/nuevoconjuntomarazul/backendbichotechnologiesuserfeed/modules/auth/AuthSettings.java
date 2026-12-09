@@ -9,9 +9,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("bicho.auth")
 record AuthSettings(URI publicOrigin, boolean secureCookies, String jwtSecret,
                     boolean googleEnabled, String googleClientId, String googleClientSecret,
-                    boolean recoveryEnabled, String mailFrom) {
+                    boolean recoveryEnabled, String mailFrom, String publicPath) {
 
     AuthSettings {
+        publicPath = publicPath == null ? "" : publicPath;
+        if (!publicPath.isEmpty() && !publicPath.matches("/[a-z0-9-]+")) {
+            throw new IllegalArgumentException("El prefijo público debe ser un solo segmento de URL.");
+        }
         String scheme = publicOrigin.getScheme();
         String host = publicOrigin.getHost();
         boolean local = "localhost".equals(host) || "127.0.0.1".equals(host);
@@ -39,10 +43,13 @@ record AuthSettings(URI publicOrigin, boolean secureCookies, String jwtSecret,
     }
 
     String url(String path) {
-        return publicOrigin + path;
+        return publicOrigin + publicPath + path;
     }
 
+    String cookiePath() { return publicPath + "/"; }
+
     String cookie(String name) {
+        if (!publicPath.isEmpty()) return (secureCookies ? "__Secure-" : "") + "BICHO" + publicPath.replace('/', '-') + "-" + name;
         return (secureCookies ? "__Host-" : "") + "BICHO-" + name;
     }
 }

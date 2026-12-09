@@ -1,3 +1,5 @@
+import { appPath } from '../appPath';
+
 interface Envelope<T> {
   statusCode: number;
   status: string;
@@ -37,12 +39,12 @@ async function read<T>(response: Response): Promise<T> {
 }
 
 export function authControls(): Promise<AuthControls> {
-  return fetch('/api/auth/csrf', { cache: 'no-store' }).then(read<AuthControls>);
+  return fetch(appPath('/api/auth/csrf'), { cache: 'no-store' }).then(read<AuthControls>);
 }
 
 export async function apiRequest<T>(path: string, method = 'GET', data?: object): Promise<T> {
   const csrf = method === 'GET' ? undefined : await authControls();
-  return read<T>(await fetch(path, {
+  return read<T>(await fetch(appPath(path), {
     method,
     cache: 'no-store',
     headers: {

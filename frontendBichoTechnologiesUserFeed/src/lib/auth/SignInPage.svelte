@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appPath } from '../appPath';
   import Spinner from '../common/components/BichoSpinner.svelte';
   import { readTheme, saveTheme, type Theme } from './theme';
   import './access-theme.css';
@@ -19,7 +20,7 @@
   {:catch}
     <div class="access-loading" role="alert">
       <h1>No se pudo cargar el acceso</h1>
-      <a href="/acceso">Volver a intentar</a>
+      <a href={appPath('/acceso')}>Volver a intentar</a>
     </div>
   {/await}
 </main>
