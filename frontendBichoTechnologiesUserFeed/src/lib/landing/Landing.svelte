@@ -125,20 +125,7 @@
 </header>
 
 <main id="inicio" class="layout">
-  <section class="intro" aria-labelledby="titulo">
-    <h1 id="titulo">Tu negocio tiene <em>respuestas.</em></h1>
-    <p>Queremos mostrarte qué respuestas podemos darle a tus problemas.</p>
-    <fieldset class="business-picker">
-      <legend>Selecciona tu tipo de negocio</legend>
-      {#each businesses as item (item.id)}
-        <label class:chosen={businessId === item.id}>
-          <input type="radio" name="negocio" checked={businessId === item.id} onchange={() => chooseBusiness(item.id)} />
-          <BusinessArt kind={item.id} />
-          <span>{item.label}</span>
-        </label>
-      {/each}
-    </fieldset>
-  </section>
+
 
   {#if business}
   <section class="studio" id="tienda" aria-labelledby="tienda-titulo">
