@@ -9,6 +9,10 @@ const groups = [
 ];
 
 const labels: Record<string, string> = {
+  'sidebar.estudios': 'Mostrar Estudios de mercado en el menú',
+  ESTUDIO_GESTIONAR: 'Publicar, cerrar y consultar estudios de mercado',
+  ESTUDIO_RESULTADOS_EMPRESA: 'Consultar estudios y respuestas de las sucursales asignadas',
+  ESTUDIO_RESPONDER: 'Contestar estudios abiertos',
   GESTIONAR_IDENTIDAD: 'Administrar usuarios, roles y permisos',
   'sidebar.empresa': 'Mostrar Empresas y sucursales en el menú',
   'sidebar.gestionpermisos': 'Mostrar Gestión de permisos en el menú',

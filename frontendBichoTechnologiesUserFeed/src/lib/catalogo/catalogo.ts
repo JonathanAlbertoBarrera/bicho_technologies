@@ -5,7 +5,7 @@ export interface Alcance { general: boolean; empresa: Empresa | null; sucursal: 
 export interface Cobertura { sucursalId: string; nombre: string; activa: boolean; precio: number; precioPropio: boolean; etiquetas: string[]; etiquetasPropias: boolean }
 export interface Articulo {
   id: string; nombre: string; tipo: Tipo; descripcion: string; precio: number;
-  activo: boolean; creado: string; imagen: boolean; etiquetas: string[];
+  activo: boolean; creado: string; imagen: boolean; etiquetas: string[]; empresas?: string[]; totalEmpresas?: number;
 }
 export interface Asignacion {
   id: string; empresaId: string; empresa: string; precio: number; activa: boolean; etiquetas: string[]; sucursales: Cobertura[];

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { AuthError, sessionRequest } from '../auth/client';
+  import StatusSwitch from '../auth/StatusSwitch.svelte';
+  import WorkspaceReceipt from '../auth/WorkspaceReceipt.svelte';
   import WorkspaceModal from '../auth/WorkspaceModal.svelte';
   import WorkspaceIcon from '../auth/WorkspaceIcon.svelte';
   import WorkspaceSearch from '../auth/WorkspaceSearch.svelte';
@@ -17,16 +19,19 @@
   import './catalogo.css';
 
   const base = '/api/catalogo';
+  let { contextId = '' }: { contextId?: string } = $props();
   type Tab = 'catalogo' | 'asignaciones' | 'etiquetas';
   type AsignacionDraft = { empresaId: string; empresa: string; precio?: number; tags: string; sucursales: BranchDraft[]; loading?: boolean };
   let tab = $state<Tab>('catalogo');
+  let explore = $state(false);
   let alcance = $state<Alcance>();
-  let contextId = $state('');
   let result = $state<Pagina<Articulo>>({ items: [], page: 0, totalPages: 0 });
   let loading = $state(true);
+  let listVersion = 0;
   let saving = $state(false);
   let error = $state('');
-  let notice = $state('');
+  let receipt = $state<{ title: string; name: string }>();
+  let issue = $state('');
   let formError = $state('');
   let draft = $state('');
   let query = $state('');
@@ -34,6 +39,7 @@
   let tagFilter = $state('');
   let tagDraft = $state('');
   let tagCompanyFilter = $state('');
+  let tagScope = $state<'general' | 'local'>('general');
   let tagCompany = $state('');
   let tagCompanyDraft = $state('');
   let tagBranchDraft = $state('');
@@ -84,6 +90,7 @@
   let prices = $state<Pagina<Precio>>({ items: [], page: 0, totalPages: 0 });
   let historyBusy = $state(false);
   let historyError = $state('');
+  let historyVersion = 0;
   let status = $state<{ item: Articulo; assignment?: Asignacion }>();
   let editor = $state<HTMLElement>();
   let details = $state<Articulo>();
@@ -95,43 +102,31 @@
     return sessionRequest<T>(path + selected, method, data);
   }
 
-  async function switchContext(id: string) {
-    if (saving || loading || reading || id === contextId) return;
-    ++version;
-    ++tagVersion;
-    contextId = id;
-    alcance = undefined;
-    item = undefined;
-    editing = undefined;
-    assignmentEditor = false;
-    tab = 'catalogo';
-    draft = '';
-    tagDraft = '';
-    await load(0, '', '', '', '', '');
-  }
-
   function failure(e: unknown) {
     return e instanceof AuthError ? e.message : 'No se pudo completar la solicitud.';
   }
 
   async function load(page = 0, term = query, type = tipo, tag = tagFilter, companyFilter = tagCompanyFilter, branchFilter = tagBranchFilter) {
+    const current = ++listVersion;
     loading = true;
     error = '';
     try {
       alcance ??= await scopedRequest<Alcance>(base + '/alcance');
-      contextId = alcance.contexto ?? '';
       const params = new URLSearchParams({ page: String(page), nombre: term, etiqueta: tag });
+      if (tab === 'asignaciones' && explore) params.set('explorarCatalogo', 'true');
       if (branchFilter) params.set('sucursalEtiqueta', branchFilter);
       if (companyFilter) params.set('empresaEtiqueta', companyFilter);
       if (type) params.set('tipo', type);
-      result = await scopedRequest<Pagina<Articulo>>(base + '?' + params);
+      const next = await scopedRequest<Pagina<Articulo>>(base + '?' + params);
+      if (current !== listVersion) return;
+      result = next;
       query = term;
       tipo = type;
       tagFilter = tag;
       tagCompanyFilter = companyFilter;
       tagBranchFilter = branchFilter;
-    } catch (e) { error = failure(e); }
-    finally { loading = false; }
+    } catch (e) { if (current === listVersion) issue = error = failure(e); }
+    finally { if (current === listVersion) loading = false; }
   }
 
   async function loadTags(term = '', company = tagCompany, branch = tagBranch) {
@@ -147,7 +142,7 @@
       if (company) params.set('empresaId', company);
       const entries = await scopedRequest<typeof tagResults>(base + '/etiquetas?' + params);
       if (current === tagVersion) tagResults = entries;
-    } catch (e) { if (current === tagVersion) tagError = failure(e); }
+    } catch (e) { if (current === tagVersion) issue = tagError = failure(e); }
     finally { if (current === tagVersion) tagLoading = false; }
   }
 
@@ -155,6 +150,7 @@
     draft = '';
     tagDraft = tag;
     tab = 'catalogo';
+    explore = false;
     void load(0, '', '', tag, tagCompany, tagBranch);
   }
 
@@ -163,11 +159,19 @@
     const token = ++tagOptionVersion;
     tagBranchDraft = '';
     tagBranchOptions = [];
-    if (!company) return;
+    if (!company || !manager) return;
     void scopedRequest<Sucursal[]>(base + '/empresas/' + company + '/sucursales').then((options) => {
       if (token === tagOptionVersion) tagBranchOptions = options;
-    }).catch((e: unknown) => { if (token === tagOptionVersion) tagError = failure(e); });
+    }).catch((e: unknown) => { if (token === tagOptionVersion) issue = failure(e); });
   });
+
+  function selectTagScope(scope: 'general' | 'local') {
+    tagScope = scope;
+    if (scope === 'general') void loadTags(tagSearch, '', '');
+    else if (!manager && alcance?.empresa) void loadTags(tagSearch, alcance.empresa.id, scopedBranch?.id ?? '');
+    else if (tagCompanyDraft) void loadTags(tagSearch, tagCompanyDraft, tagBranchDraft);
+    else { ++tagVersion; tagResults = []; tagError = ''; tagLoading = false; }
+  }
 
   function resetForm() {
     formError = '';
@@ -203,7 +207,7 @@
     void mutate(async () => {
       await scopedRequest(base + '/' + row.id + '/asignaciones/lote', 'PUT', { empresas: batchPayload() });
       bulkAssigning = false;
-      notice = 'Asignaciones guardadas';
+      receipt = { title: 'Asignaciones guardadas', name: row.nombre };
       await openAssignments(row);
     });
   }
@@ -268,7 +272,7 @@
     if (saving) return;
     saving = true;
     formError = '';
-    notice = '';
+    receipt = undefined;
     try { await operation(); }
     catch (e) { formError = failure(e); }
     finally { saving = false; }
@@ -318,8 +322,15 @@
       const row = await scopedRequest<Articulo>(current ? base + '/' + current.id : base, current ? 'PUT' : 'POST', body);
       creating = false;
       editing = undefined;
-      notice = current ? 'Cambios guardados en ' + row.nombre : 'Registraste ' + row.nombre;
-      await load(current ? result.page : 0);
+      receipt = { title: current ? 'Cambios guardados' : 'Registro creado', name: row.nombre };
+      if (current) await load(result.page);
+      else {
+        tab = 'catalogo';
+        explore = false;
+        item = undefined;
+        draft = tagDraft = '';
+        await load(0, '', '', '', '', '');
+      }
     });
   }
 
@@ -335,7 +346,7 @@
       const rows = await scopedRequest<Asignacion[]>(base + '/' + row.id + '/asignaciones');
       if (current === version) assignments = rows;
     } catch (e) {
-      if (current === version) assignmentError = failure(e);
+      if (current === version) issue = assignmentError = failure(e);
     } finally {
       if (current === version) assignmentBusy = false;
     }
@@ -377,7 +388,7 @@
         await scopedRequest(path, 'PUT', { empresaId, precio: assignmentPrice, etiquetas: localTags, sucursales: coberturaPayload(companyCoverage) });
       }
       assignmentEditor = false;
-      notice = 'Asignación guardada';
+      receipt = { title: 'Asignación guardada', name: current.nombre };
       await openAssignments(current);
     });
   }
@@ -397,13 +408,19 @@
         precio: branch.precioPropio ? branch.precio : null, etiquetas: branch.etiquetasPropias ? branch.etiquetas : null });
       else await scopedRequest(path + '/estado', 'PATCH', { activo: !(local?.activa ?? row.activo) });
       status = undefined;
-      notice = 'Estado actualizado';
+      receipt = { title: 'Estado actualizado', name: row.nombre };
       if (local) await openAssignments(row);
       else await load(result.page);
     });
   }
 
+  function openBranchHistory(row: Articulo, local: Asignacion) {
+    const first = local.sucursales[0];
+    if (first) void openHistory(row, local, 0, { id: first.sucursalId, name: first.nombre });
+  }
+
   async function openHistory(row: Articulo, local?: Asignacion, page = 0, branch?: { id: string; name: string }) {
+    const current = ++historyVersion;
     history = { item: row, assignment: local, branch };
     historyBusy = true;
     historyError = '';
@@ -411,9 +428,18 @@
       const params = new URLSearchParams({ page: String(page) });
       if (local) params.set('empresaId', local.empresaId);
       if (branch) params.set('sucursalId', branch.id);
-      prices = await scopedRequest<Pagina<Precio>>(base + '/' + row.id + '/precios?' + params);
-    } catch (e) { historyError = failure(e); }
-    finally { historyBusy = false; }
+      const data = await scopedRequest<Pagina<Precio>>(base + '/' + row.id + '/precios?' + params);
+      if (current === historyVersion) prices = data;
+    } catch (e) { if (current === historyVersion) issue = historyError = failure(e); }
+    finally { if (current === historyVersion) historyBusy = false; }
+  }
+
+  $effect(() => {
+    if (formError) issue = formError;
+  });
+
+  function dismissIssue() {
+    issue = formError = '';
   }
 
   onMount(() => { void load(); });
@@ -442,7 +468,6 @@
         <form class="workspace-modal-form catalog-form catalog-step-form" onsubmit={saveArticulo}>
           <h2 tabindex="-1" bind:this={stepTitle}>Asignación a sucursales</h2>
           <div class="catalog-step-summary"><strong>{name}</strong><span>{price === undefined ? '' : moneda.format(price)} MXN</span></div>
-          {#if formError}<p role="alert" class="admin-feedback failed">{formError}</p>{/if}
           <fieldset class="catalog-choice">
             <legend>¿Cuándo quieres asignarlo a sucursales? <span class="required-mark" aria-hidden="true">*</span></legend>
             <label><input type="radio" bind:group={assignMode} value="ahora" required /> <span>Asignar ahora <small>Elige a qué sucursales llegará.</small></span></label>
@@ -466,7 +491,6 @@
       {/if}
     {:else}
       <form class="workspace-modal-form catalog-form catalog-bulk-form" onsubmit={saveBatch}>
-        {#if formError}<p class="admin-feedback failed" role="alert">{formError}</p>{/if}
         {@render tableAssignments(assignments.map((row) => row.empresaId))}
         <footer><button type="button" disabled={saving} onclick={() => bulkAssigning = false}>Cancelar</button>
         <button class="admin-primary" disabled={saving || !pendingAssignments.length || pendingAssignments.some((row) => row.loading)}>Guardar asignaciones</button></footer>
@@ -478,47 +502,66 @@
       {#if alcance?.empresa}<p>{alcance.empresa.nombre}{scopedBranch ? ' · ' + scopedBranch.nombre : ''}</p>{/if}
     </div>
     <div class="catalog-inline">
-      {#if alcance && !manager && alcance.contextos.length > 1}
-        <label class="catalog-context">Administrar <select value={alcance.contexto ?? ''} disabled={loading || saving} onchange={(event) => switchContext(event.currentTarget.value)}>
-          {#each alcance.contextos as option (option.id)}<option value={option.id}>{option.empresa.nombre}{option.sucursal ? ' · ' + option.sucursal.nombre : ' · Toda la empresa'}</option>{/each}
-        </select></label>
-      {/if}
       <button class="admin-primary" disabled={!canWrite || saving} onclick={startCreate}><span aria-hidden="true">＋</span> Nuevo registro</button>
     </div>
   </header>
 
   <nav class="admin-tabs" aria-label="Productos y servicios">
-    <button aria-current={tab === 'catalogo' ? 'page' : undefined} disabled={saving || reading} onclick={() => { tab = 'catalogo'; item = undefined; assignmentEditor = false; }}>Catálogo</button>
+    <button aria-current={tab === 'catalogo' ? 'page' : undefined} disabled={saving || reading} onclick={() => {
+      const reload = explore;
+      tab = 'catalogo'; explore = false; item = undefined; assignmentEditor = false;
+      if (reload) void load();
+    }}>Catálogo</button>
     <button aria-current={tab === 'asignaciones' ? 'page' : undefined} disabled={saving || reading} onclick={() => { tab = 'asignaciones'; editing = undefined; }}>Asignaciones</button>
-    <button aria-current={tab === 'etiquetas' ? 'page' : undefined} disabled={saving || reading} onclick={() => { assignmentEditor = false; tab = 'etiquetas'; editing = undefined; tagSearch = ''; void loadTags('', '', ''); }}>Etiquetas</button>
+    <button aria-current={tab === 'etiquetas' ? 'page' : undefined} disabled={saving || reading} onclick={() => {
+      const reload = explore;
+      assignmentEditor = false; tab = 'etiquetas'; explore = false; editing = undefined; tagSearch = ''; selectTagScope('general');
+      if (reload) void load();
+    }}>Etiquetas</button>
   </nav>
 
   {#if alcance && !manager && !canWrite}<p class="admin-feedback">Puedes consultar el catálogo. Para registrar o asignar, tu cuenta debe estar vinculada a una empresa activa.</p>{/if}
-  {#if notice}<p class="admin-feedback" role="status">{notice}</p>{/if}
-  {#if error}<div class="catalog-inline"><p class="admin-feedback failed" role="alert">{error}</p><button onclick={() => load(0)}>Reintentar</button></div>{/if}
+  {#if error}<div class="catalog-inline"><p>No se pudo cargar el catálogo.</p><button onclick={() => load(0)}>Reintentar</button></div>{/if}
 
   {#if tab === 'etiquetas'}
     <section class="catalog-tag-directory" aria-label="Directorio de etiquetas">
-      <div class="catalog-inline">
-        <button aria-pressed={!tagCompany} onclick={() => loadTags(tagSearch, '', '')}>Generales</button>
-        {#if !manager && !scopedBranch && alcance?.empresa?.activa}<button aria-pressed={tagCompany === alcance.empresa.id} onclick={() => loadTags(tagSearch, alcance?.empresa?.id, '')}>Mi empresa</button>{/if}
-        {#if scopedBranch?.activa}<button aria-pressed={tagBranch === scopedBranch.id} onclick={() => loadTags(tagSearch, scopedBranch.empresaId, scopedBranch.id)}>Mi sucursal</button>{/if}
+      <div class="tag-scope">
+        <div><h2>Etiquetas</h2><p>Selecciona una etiqueta para ver los productos o servicios que la usan.</p></div>
+        <div class="tag-scope-options" role="group" aria-label="Origen de las etiquetas">
+          <button type="button" aria-pressed={tagScope === 'general'} onclick={() => selectTagScope('general')}>Generales</button>
+          {#if manager || alcance?.empresa?.activa}
+            <button type="button" aria-pressed={tagScope === 'local'} onclick={() => selectTagScope('local')}>
+              {manager ? 'Por empresa o sucursal' : scopedBranch ? 'De mi sucursal' : 'De mi empresa'}
+            </button>
+          {/if}
+        </div>
+        {#if manager && tagScope === 'local'}
+          <div class="tag-scope-filters">
+            <EmpresaPicker bind:value={() => tagCompanyDraft, (company) => {
+              tagCompanyDraft = company;
+              tagBranchDraft = '';
+              void loadTags(tagSearch, company, '');
+            }} />
+            {#if tagCompanyDraft}<label>Sucursal <select value={tagBranchDraft} onchange={(event) => {
+              tagBranchDraft = event.currentTarget.value;
+              void loadTags(tagSearch, tagCompanyDraft, tagBranchDraft);
+            }}>
+              <option value="">Toda la empresa</option>
+              {#each tagBranchOptions.filter((branch) => branch.activa) as branch (branch.id)}<option value={branch.id}>{branch.nombre}</option>{/each}
+            </select></label>{/if}
+          </div>
+        {/if}
       </div>
-      {#if manager}
-        <form class="catalog-tag-company" onsubmit={(event) => { event.preventDefault(); void loadTags(tagSearch, tagCompanyDraft, tagBranchDraft); }}>
-          <EmpresaPicker bind:value={tagCompanyDraft} />
-          {#if tagCompanyDraft}<label>Nivel <select bind:value={tagBranchDraft}><option value="">Toda la empresa</option>
-            {#each tagBranchOptions.filter((branch) => branch.activa) as branch (branch.id)}<option value={branch.id}>{branch.nombre}</option>{/each}
-          </select></label>{/if}
-          <button class="admin-primary" disabled={!tagCompanyDraft || tagLoading}>Ver etiquetas de la empresa</button>
-        </form>
-      {/if}
+      {#if tagScope === 'local' && manager && !tagCompanyDraft}
+        <p>Selecciona una empresa para ver sus etiquetas.</p>
+      {:else}
       <WorkspaceSearch bind:value={tagSearch} label="Buscar etiquetas" busy={tagLoading} onsearch={(term) => void loadTags(term)} />
       {#if tagLoading}<Spinner size={42} mensaje="Cargando etiquetas…" />
-      {:else if tagError}<p class="admin-feedback failed" role="alert">{tagError}</p>
+      {:else if tagError}<p>No se pudo cargar esta información.</p>
       {:else if tagResults.length}
         <ul>{#each tagResults as tag (tag.nombre)}<li><button onclick={() => showTagged(tag.nombre)}><strong>{tag.nombre}</strong><small>{tag.registros} {tag.registros === 1 ? 'registro' : 'registros'}</small></button></li>{/each}</ul>
       {:else}<p>No hay etiquetas para mostrar.</p>{/if}
+      {/if}
     </section>
   {:else if tab === 'catalogo' || !item}
     <div class="catalog-split" class:editing={!!editing}>
@@ -534,11 +577,18 @@
           </form>
         </div>
         {#if tagCompanyFilter}<button onclick={() => { tagDraft = ''; void load(0, query, tipo, '', '', ''); }}>Quitar filtro de empresa</button>{/if}
-        {#if tab === 'asignaciones'}<p class="catalog-hint">Elige un registro para ver sus asignaciones.</p>{/if}
+        {#if tab === 'asignaciones'}
+          <p class="catalog-hint">Elige un registro para ver sus asignaciones.</p>
+          {#if !manager && canWrite}
+            <label class="coverage-toggle"><input type="checkbox" checked={explore} disabled={loading}
+              onchange={(event) => { explore = event.currentTarget.checked; void load(); }} /> Buscar en el catálogo general para asignar</label>
+          {/if}
+        {/if}
         {#if loading}<Spinner size={48} mensaje="Cargando catálogo…" />
         {:else if result.items.length}
           <DirectoryTable label="Catálogo de productos y servicios" rows={result.items} key={(row) => row.id} selected={editing?.id}
-            columns={[{ label: 'Producto o servicio' }, { label: 'Precio base', size: 'state' }, { label: 'Acciones', size: 'action' }]}>
+            columns={[{ label: 'Producto o servicio' }, tab === 'asignaciones' ? { label: 'Empresas' } : { label: 'Precio base', size: 'state' },
+              { label: 'Acciones', size: 'action' }, ...(tab === 'catalogo' && manager ? [{ label: 'Estado', size: 'state' as const }] : [])]}>
             {#snippet cells(row)}
               <th scope="row">
                 <div class="catalog-identity"><ArticuloArt item={row} /><div><button class="catalog-name" type="button" onclick={() => details = row}>{row.nombre}</button>
@@ -551,12 +601,23 @@
                   </div>{/if}
                 </div></div>
               </th>
-              <td class="catalog-price">{moneda.format(row.precio)}</td>
+              {#if tab === 'asignaciones'}
+                <td><div class="catalog-companies">
+                  {#each row.empresas ?? [] as company, index (index)}<span>{company}</span>{/each}
+                  {#if (row.totalEmpresas ?? 0) > 3}<strong>+{(row.totalEmpresas ?? 0) - 3} empresas</strong>
+                  {:else if row.totalEmpresas === 0}<small>Sin asignaciones en este contexto</small>
+                  {:else if row.totalEmpresas === undefined}<small>Consulta el detalle</small>{/if}
+                </div></td>
+              {:else}<td class="catalog-price">{moneda.format(row.precio)}</td>{/if}
               <td><div class="catalog-row-actions">
                 {#if manager && tab === 'catalogo'}<button onclick={() => startEdit(row)}>Modificar</button>{/if}
-                {#if canWrite}<button onclick={() => openAssignments(row)}>Asignaciones</button>{/if}
-                <button onclick={() => openHistory(row)}>Historial</button>
+                {#if tab === 'asignaciones'}<button onclick={() => openAssignments(row)}>Ver asignaciones</button>
+                {:else}<button onclick={() => openHistory(row)}>Historial</button>{/if}
               </div></td>
+              {#if manager && tab === 'catalogo'}
+                <td><StatusSwitch active={row.activo} label={'Registro activo: ' + row.nombre} disabled={saving || loading}
+                  onclick={() => confirmStatus(row)} /></td>
+              {/if}
             {/snippet}
           </DirectoryTable>
         {:else if !error}
@@ -570,14 +631,13 @@
         <aside class="catalog-panel" bind:this={editor}>
           <header class="catalog-inline"><h2 tabindex="-1">Modificar registro</h2><button aria-label="Cerrar edición" disabled={saving || reading} onclick={() => editing = undefined}><WorkspaceIcon name="close" size={18} /></button></header>
           {@render articuloForm()}
-          <button class="catalog-state" disabled={saving} onclick={() => editing && confirmStatus(editing)}>{editing.activo ? 'Desactivar del catálogo' : 'Reactivar en el catálogo'}</button>
         </aside>
       {/if}
     </div>
   {:else}
     <div class="catalog-assignment">
       <header class="catalog-inline catalog-assignment-heading">
-        <button disabled={saving} onclick={() => { ++version; item = undefined; assignmentEditor = false; }}>← Volver al listado</button>
+        <button disabled={saving} onclick={() => { ++version; item = undefined; assignmentEditor = false; void load(result.page); }}>← Volver al listado</button>
         <ArticuloArt {item} />
         <div><h2>{item.nombre}</h2><p>Precios y etiquetas por empresa</p></div>
         {#if canWrite && item.activo && (manager || !assignments.length)}
@@ -587,7 +647,7 @@
       <div class="catalog-split" class:editing={assignmentEditor && !!assignment}>
       <div>
       {#if assignmentBusy}<Spinner size={42} mensaje="Cargando asignaciones…" />
-      {:else if assignmentError}<p class="admin-feedback failed" role="alert">{assignmentError}</p>
+      {:else if assignmentError}<p>No se pudo cargar esta información.</p>
       {:else if assignments.length}
         <DirectoryTable label="Asignaciones por empresa" rows={assignments} key={(row) => row.id}
           columns={[{ label: 'Empresa' }, { label: 'Precio', size: 'state' }, { label: 'Acciones', size: 'action' }]}>
@@ -596,8 +656,9 @@
             <td class="catalog-price">{moneda.format(row.precio)}</td>
             <td><div class="catalog-row-actions">
               {#if item?.activo}<button onclick={() => startAssignment(row)}>Modificar</button>{/if}
-              <button onclick={() => item && openHistory(item, row, 0, scopedBranch ? { id: scopedBranch.id, name: scopedBranch.nombre } : undefined)}>Historial</button>
-              <button onclick={() => item && confirmStatus(item, row)}>{(scopedBranch ? row.sucursales[0]?.activa : row.activa) ? 'Desactivar' : 'Reactivar'}</button>
+              <button disabled={!row.sucursales.length} onclick={() => item && openBranchHistory(item, row)}>Historial por sucursal</button>
+              {#if canWrite}<StatusSwitch active={Boolean(scopedBranch ? row.sucursales[0]?.activa : row.activa)}
+                label={'Asignación activa: ' + (scopedBranch?.nombre ?? row.empresa)} disabled={saving} onclick={() => item && confirmStatus(item, row)} />{/if}
             </div></td>
           {/snippet}
         </DirectoryTable>
@@ -625,7 +686,6 @@
 
 {#snippet articuloFields()}
     <div class="catalog-basics">
-    {#if formError}<p role="alert" class="admin-feedback failed">{formError}</p>{/if}
     <fieldset><legend>Tipo <span class="required-mark" aria-hidden="true">*</span></legend><div class="catalog-type">
       <label><input type="radio" bind:group={formType} value="PRODUCTO" /> Producto</label>
       <label><input type="radio" bind:group={formType} value="SERVICIO" /> Servicio</label>
@@ -686,7 +746,6 @@
 
 {#snippet assignmentForm()}
   <form class="workspace-modal-form catalog-form" onsubmit={saveAssignment}>
-    {#if formError}<p role="alert" class="admin-feedback failed">{formError}</p>{/if}
     {#if assignment}<label>Empresa <input value={assignment.empresa} readonly /></label>
     {:else}<EmpresaPicker bind:value={empresaId} fixed={manager ? null : alcance?.empresa} exclude={assignments.map((row) => row.empresaId)} />{/if}
     {#if scopedBranch}
@@ -725,8 +784,17 @@
 <WorkspaceModal open={!!history} title="Historial de precios" onclose={() => history = undefined}>
   {#if history}
     <p>{history.item.nombre} · {history.branch?.name ?? history.assignment?.empresa ?? 'Precio base'}</p>
+    {#if history.assignment && history.assignment.sucursales.length > 1}
+      <label>Sucursal <select value={history.branch?.id ?? ''} onchange={(event) => {
+        const active = history;
+        const target = active?.assignment?.sucursales.find((s) => s.sucursalId === event.currentTarget.value);
+        if (active && target) void openHistory(active.item, active.assignment, 0, { id: target.sucursalId, name: target.nombre });
+      }}>
+        {#each history.assignment.sucursales as branch (branch.sucursalId)}<option value={branch.sucursalId}>{branch.nombre}</option>{/each}
+      </select></label>
+    {/if}
     {#if historyBusy}<Spinner size={38} mensaje="Cargando precios…" />
-    {:else if historyError}<p class="admin-feedback failed" role="alert">{historyError}</p>
+    {:else if historyError}<p>No se pudo cargar esta información.</p>
     {:else}
       <DirectoryTable label="Historial de precios" rows={prices.items} key={(row) => row.registrado + '/' + row.precio}
         columns={[{ label: 'Fecha y hora local' }, { label: 'Precio', size: 'state' }]}>
@@ -739,8 +807,14 @@
 
 <WorkspaceModal open={!!status} title="Confirmar cambio de estado" busy={saving} onclose={() => status = undefined}>
   {#if status}<div class="workspace-modal-form">
-    {#if formError}<p role="alert" class="admin-feedback failed">{formError}</p>{/if}
     <p>{status.item.nombre}{status.assignment ? ' en ' + status.assignment.empresa : ''} quedará {(scopedBranch && status.assignment ? status.assignment.sucursales[0]?.activa : status.assignment?.activa ?? status.item.activo) ? 'inactivo' : 'activo'}.</p>
     <footer><button type="button" disabled={saving} onclick={() => status = undefined}>Cancelar</button><button class="admin-primary" disabled={saving} onclick={saveStatus}>Confirmar</button></footer>
   </div>{/if}
+</WorkspaceModal>
+
+<WorkspaceReceipt {receipt} onclose={() => receipt = undefined} />
+<WorkspaceModal open={!!issue} title="Revisa la operación" onclose={dismissIssue}>
+  <div class="workspace-modal-form"><p class="admin-feedback failed" role="alert">{issue}</p>
+    <footer><button class="admin-primary" type="button" onclick={dismissIssue}>Entendido</button></footer>
+  </div>
 </WorkspaceModal>

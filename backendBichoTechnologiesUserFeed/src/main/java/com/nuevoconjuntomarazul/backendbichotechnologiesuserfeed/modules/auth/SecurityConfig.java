@@ -66,8 +66,15 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain api(HttpSecurity http, Sessions sessions, AuthSettings settings) {
         protectCsrf(http, settings);
-        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**", "/api/catalogo", "/api/catalogo/**", "/api/catalogos-sistema/**")
+        http.securityMatcher("/api/users/**", "/api/admin/**", "/api/empresas", "/api/empresas/**", "/api/catalogo", "/api/catalogo/**", "/api/catalogos-sistema/**", "/api/estudios", "/api/estudios/**")
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/estudios/empresas", "/api/estudios/sucursales", "/api/estudios/tipos").hasAuthority("PERM_ESTUDIO_GESTIONAR")
+                        .requestMatchers(HttpMethod.GET, "/api/estudios/{id}/resultados").hasAnyAuthority("PERM_ESTUDIO_GESTIONAR", "PERM_ESTUDIO_RESULTADOS_EMPRESA")
+                        .requestMatchers(HttpMethod.GET, "/api/estudios", "/api/estudios/{id}").hasAnyAuthority("PERM_ESTUDIO_GESTIONAR", "PERM_ESTUDIO_RESULTADOS_EMPRESA", "PERM_ESTUDIO_RESPONDER")
+                        .requestMatchers(HttpMethod.POST, "/api/estudios", "/api/estudios/productos").hasAuthority("PERM_ESTUDIO_GESTIONAR")
+                        .requestMatchers(HttpMethod.PATCH, "/api/estudios/{id}/estado").hasAuthority("PERM_ESTUDIO_GESTIONAR")
+                        .requestMatchers(HttpMethod.POST, "/api/estudios/{id}/respuestas").hasAuthority("PERM_ESTUDIO_RESPONDER")
+                        .requestMatchers(HttpMethod.GET, "/api/catalogo/alcance").hasAnyAuthority("PERM_CATALOGO_GESTIONAR", "PERM_CATALOGO_EMPRESA", "PERM_ESTUDIO_RESULTADOS_EMPRESA")
                         .requestMatchers("/api/catalogo", "/api/catalogo/**").hasAnyAuthority("PERM_CATALOGO_GESTIONAR", "PERM_CATALOGO_EMPRESA")
                         .requestMatchers(HttpMethod.GET, "/api/catalogos-sistema/{grupo}").hasAuthority("PERM_CATALOGOS_SISTEMA_LISTAR")
                         .requestMatchers(HttpMethod.POST, "/api/catalogos-sistema/{grupo}").hasAuthority("PERM_CATALOGOS_SISTEMA_CREAR")

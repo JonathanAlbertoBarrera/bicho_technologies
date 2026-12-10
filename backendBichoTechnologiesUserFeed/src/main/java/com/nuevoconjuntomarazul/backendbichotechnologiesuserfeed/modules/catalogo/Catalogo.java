@@ -4,7 +4,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -74,7 +77,9 @@ class Catalogo {
         return new PaginaCatalogo<>(items.stream().limit(SIZE).toList(), page, paginas(total));
     }
 
-    PaginaCatalogo<ArticuloVista> listar(Authentication auth, int page, String nombre, TipoArticulo tipo, String etiqueta, UUID empresaEtiqueta, UUID sucursalEtiqueta) {
+    PaginaCatalogo<ArticuloVista> listar(Authentication auth, int page, String nombre, TipoArticulo tipo, String etiqueta,
+                                       UUID empresaEtiqueta, UUID sucursalEtiqueta, boolean explorarCatalogo) {
+        var contexto = alcance(auth);
         if (sucursalEtiqueta != null) {
             if (empresaEtiqueta == null) throw noEncontrado();
             permitirSucursal(auth, empresaEtiqueta, sucursalEtiqueta);
@@ -92,6 +97,20 @@ class Catalogo {
                         ? " and exists (select 1 from AsignacionCatalogo x where x.articuloId = a.id and x.empresaId = :empresa and x.activa = true"
                             + (etiqueta.isBlank() ? ")" : " and :etiqueta member of x.etiquetas)")
                         : etiqueta.isBlank() ? "" : " and :etiqueta member of a.etiquetas");
+        boolean limitado = !contexto.general() && !explorarCatalogo;
+        if (limitado) {
+            if (contexto.empresa() == null || !contexto.empresa().activa()
+                    || (contexto.sucursal() != null && !contexto.sucursal().activa())) {
+                return new PaginaCatalogo<>(List.of(), page, 0);
+            }
+            condiciones += """
+                     and exists (select 1 from AsignacionCatalogo cobertura
+                       where cobertura.articuloId = a.id and cobertura.empresaId = :contextoEmpresa
+                    """ + (contexto.sucursal() == null ? "" : """
+                       and exists (select 1 from CoberturaSucursal sede
+                         where sede.asignacionId = cobertura.id and sede.sucursalId = :contextoSucursal)
+                    """) + ")";
+        }
         var rows = em.createQuery("select a" + condiciones + " order by a.creado desc, a.id desc", Articulo.class);
         var count = em.createQuery("select count(a)" + condiciones, Long.class);
         for (var query : List.of(rows, count)) {
@@ -100,9 +119,15 @@ class Catalogo {
             if (sucursalEtiqueta != null) query.setParameter("sucursal", sucursalEtiqueta);
             if (tipo != null) query.setParameter("tipo", tipo);
             if (!etiqueta.isBlank()) query.setParameter("etiqueta", etiqueta.strip().toLowerCase(Locale.ROOT));
+            if (limitado) {
+                query.setParameter("contextoEmpresa", contexto.empresa().id());
+                if (contexto.sucursal() != null) query.setParameter("contextoSucursal", contexto.sucursal().id());
+            }
         }
-        return new PaginaCatalogo<>(rows.setFirstResult(offset(page)).setMaxResults(SIZE)
-                .getResultList().stream().map(this::vista).toList(), page, paginas(count.getSingleResult()));
+        var articulos = rows.setFirstResult(offset(page)).setMaxResults(SIZE).getResultList();
+        var empresas = empresasDeArticulos(contexto, articulos);
+        return new PaginaCatalogo<>(articulos.stream().map(a -> vista(a, empresas.getOrDefault(a.id, List.of()))).toList(),
+                page, paginas(count.getSingleResult()));
     }
 
     List<EtiquetaVista> etiquetasCatalogo(Authentication auth, UUID empresaId, UUID sucursalId, String nombre) {
@@ -448,8 +473,32 @@ class Catalogo {
         return values == null ? Set.of() : values.stream().map(s -> s.strip().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
-    private ArticuloVista vista(Articulo a) {
-        return new ArticuloVista(a.id, a.nombre, a.tipo, a.descripcion, a.precio, a.activo, a.creado, a.imagenId != null, Set.copyOf(a.etiquetas));
+    private Map<UUID, List<String>> empresasDeArticulos(AlcanceCatalogo contexto, List<Articulo> filas) {
+        if (filas.isEmpty()) return Map.of();
+        if (!contexto.general() && contexto.empresa() == null) return Map.of();
+        var query = em.createQuery("""
+                select x.articuloId, e.nombre from AsignacionCatalogo x join Empresa e on e.id = x.empresaId
+                where x.articuloId in :ids
+                """ + (contexto.general() ? "" : " and e.id = :empresa\n")
+                + (contexto.sucursal() == null ? "" : """
+                    and exists (select 1 from CoberturaSucursal c where c.asignacionId = x.id
+                        and c.sucursalId = :sucursal)
+                    """) + " order by e.nombre, e.id", Object[].class)
+                .setParameter("ids", filas.stream().map(a -> a.id).toList());
+        if (!contexto.general()) query.setParameter("empresa", contexto.empresa().id());
+        if (contexto.sucursal() != null) query.setParameter("sucursal", contexto.sucursal().id());
+        var result = new LinkedHashMap<UUID, List<String>>();
+        for (var row : query.getResultList()) {
+            result.computeIfAbsent((UUID) row[0], id -> new ArrayList<>()).add((String) row[1]);
+        }
+        return result;
+    }
+
+    private ArticuloVista vista(Articulo a) { return vista(a, List.of()); }
+
+    private ArticuloVista vista(Articulo a, List<String> empresas) {
+        return new ArticuloVista(a.id, a.nombre, a.tipo, a.descripcion, a.precio, a.activo, a.creado, a.imagenId != null, Set.copyOf(a.etiquetas),
+                empresas.stream().limit(3).toList(), empresas.size());
     }
     private List<CoberturaSucursal> coberturas(UUID asignacionId) {
         return em.createQuery("from CoberturaSucursal c where c.asignacionId = :id order by c.sucursalId", CoberturaSucursal.class)
